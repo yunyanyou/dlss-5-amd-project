@@ -7,4 +7,9 @@ if (-not $Version) {
     $Version = if (Test-Path -LiteralPath $vf) { ([IO.File]::ReadAllText($vf)).Trim() } else { '2.0.0' }
 }
 $name = "OptiScaler-NR-Win-$Version"
-& (Join-Path $PSScriptRoot 'PACKAGE_RELEASE.ps1') -Version $Version -Name $name -OutDir 'dist'
+$optiDir = Join-Path (Split-Path $Root -Parent) 'chs-build\host-release'
+$optiParam = @{}
+if (Test-Path -LiteralPath (Join-Path $optiDir 'OptiScaler.dll') -PathType Leaf) {
+    $optiParam['-OptiDir'] = $optiDir
+}
+& (Join-Path $PSScriptRoot 'PACKAGE_RELEASE.ps1') -Version $Version -Name $name -OutDir 'dist' @optiParam

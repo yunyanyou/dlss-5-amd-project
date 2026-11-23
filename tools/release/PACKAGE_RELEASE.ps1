@@ -131,6 +131,9 @@ $wanted = [ordered]@{
     'Log|LogToFile'          = 'true'
     'Log|LogLevel'           = '2'
     'Menu|FGShortcutKey'     = '-1'
+    'Menu|Language'          = 'zh-CN'
+    'Menu|UseHQFont'         = 'true'
+    'Menu|TTFFontPath'       = 'font/wqy-microhei.ttc'
     # Fork look: crimson accent for the host menu, matching NR Control's Theme=4
     # (Crimson) and the launcher's #E3122B accent.
     'Menu|AccentColorR'      = '0.89'
@@ -161,6 +164,22 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
         if ($wanted.Contains($key) -and -not $seen.ContainsKey($key)) {
             $lines[$i] = "$($Matches[1])=$($wanted[$key])"
             $seen[$key] = 1
+        }
+    }
+}
+# Append any wanted keys that were missing in the template section
+foreach ($wantedKey in $wanted.Keys) {
+    if (-not $seen.ContainsKey($wantedKey)) {
+        $parts = $wantedKey -split '\|', 2
+        $targetSec = $parts[0]
+        $targetK = $parts[1]
+        $targetV = $wanted[$wantedKey]
+        for ($i = 0; $i -lt $lines.Length; $i++) {
+            if ($lines[$i] -match "^\s*\[$([regex]::Escape($targetSec))\]") {
+                $lines = $lines[0..$i] + @("$targetK=$targetV") + $lines[($i+1)..($lines.Length-1)]
+                $seen[$wantedKey] = 1
+                break
+            }
         }
     }
 }
