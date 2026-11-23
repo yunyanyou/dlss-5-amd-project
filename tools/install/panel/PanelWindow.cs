@@ -90,6 +90,11 @@ namespace OptScalerNR.Launcher
 
         // ---- ini 共享配置：字段与流程逐行对齐 MainController.Profiles.cs ----
         static IniProfiles _iniProfiles;
+        static IniProfiles _asiProfiles;
+        static ComboBox _asiProfileCombo;
+        static string _asiSelectedProfile = "";
+        static bool _asiUpdating;
+        static Button _iniAsiExportButton, _iniAsiImportButton;
         static ComboBox _iniProfileCombo;
         static TextBox _iniSearchBox;
         static TextBlock _iniProfileStatus;
@@ -1526,6 +1531,187 @@ namespace OptScalerNR.Launcher
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OptScalerNR", "Launcher");
         }
 
+        static void AlignProfilePopup(System.Windows.Controls.Primitives.Popup popup)
+        {
+            if (popup == null) return;
+            popup.CustomPopupPlacementCallback = delegate(Size popupSize, Size targetSize, Point offset) {
+                var root = (FrameworkElement)_window.Content;
+                var position = popup.PlacementTarget.TranslatePoint(new Point(), root);
+                var y = position.Y + targetSize.Height + popupSize.Height + 4 <= root.ActualHeight ? targetSize.Height + 4 : -popupSize.Height - 4;
+                return new[] { new System.Windows.Controls.Primitives.CustomPopupPlacement(new Point(targetSize.Width - popupSize.Width, y), System.Windows.Controls.Primitives.PopupPrimaryAxis.Vertical) };
+            };
+        }
+
+        static void InitAsiProfiles()
+        {
+            try { _asiProfiles = new IniProfiles(SettingsDir(), "dlssnr-amd.ini"); }
+            catch (Exception ex) { IniFailure(ex); }
+            _asiProfileCombo = (ComboBox)_window.FindName("AsiProfileCombo");
+            if (_asiProfileCombo != null)
+            {
+                _asiProfileCombo.SelectionChanged += delegate {
+                    if (_asiUpdating) return;
+                    var game = CaptureIniGame();
+                    var item = _asiProfileCombo.SelectedItem as ComboBoxItem;
+                    if (item == null || !CanUseAsiProfileGame(game)) return;
+                    try {
+                        _asiProfiles.SetSelection(game.Key, (string)item.Tag);
+                        _asiSelectedProfile = (string)item.Tag;
+                        SetIniStatus("pending", "");
+                    } catch (Exception ex) { IniFailure(ex); }
+                    RefreshAsiProfiles();
+                };
+            }
+            var popup = (System.Windows.Controls.Primitives.Popup)_window.FindName("AsiProfileMorePopup");
+            AlignProfilePopup(popup);
+            var asiMoreBtn = (Button)_window.FindName("AsiProfileMoreButton");
+            if (asiMoreBtn != null && popup != null) asiMoreBtn.Click += delegate { popup.IsOpen = !popup.IsOpen; };
+            var asiOverflow = (StackPanel)_window.FindName("AsiProfileOverflowActions");
+            if (asiOverflow != null && popup != null) asiOverflow.AddHandler(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, new RoutedEventHandler(delegate { popup.IsOpen = false; }));
+            var asiApplyBtn = (Button)_window.FindName("AsiProfileApplyButton");
+            if (asiApplyBtn != null) asiApplyBtn.Click += delegate { AsiProfileAction("apply"); };
+            var asiSaveBtn = (Button)_window.FindName("AsiProfileSaveButton");
+            if (asiSaveBtn != null) asiSaveBtn.Click += delegate { AsiProfileAction("save"); };
+            _iniAsiImportButton = (Button)_window.FindName("IniAsiImportButton");
+            if (_iniAsiImportButton != null) _iniAsiImportButton.Click += delegate { AsiProfileAction("import"); };
+            _iniAsiExportButton = (Button)_window.FindName("IniAsiExportButton");
+            if (_iniAsiExportButton != null) _iniAsiExportButton.Click += delegate { AsiProfileAction("export"); };
+            var asiRenameBtn = (Button)_window.FindName("AsiProfileRenameButton");
+            if (asiRenameBtn != null) asiRenameBtn.Click += delegate { AsiProfileAction("rename"); };
+            var asiDelBtn = (Button)_window.FindName("AsiProfileDeleteButton");
+            if (asiDelBtn != null) asiDelBtn.Click += delegate { AsiProfileAction("delete"); };
+            var asiQuickSaveBtn = (Button)_window.FindName("AsiProfileQuickSaveButton");
+            if (asiQuickSaveBtn != null) asiQuickSaveBtn.Click += delegate { AsiProfileAction("quick-save"); };
+            var asiFolderBtn = (Button)_window.FindName("AsiProfileFolderButton");
+            if (asiFolderBtn != null) asiFolderBtn.Click += delegate { AsiProfileAction("folder"); };
+        }
+
+        static bool CanUseAsiProfileGame(IniGameIdentity game)
+        {
+            if (IniBusy()) { SetIniStatus("busy", ""); return false; }
+            if (_asiProfiles == null) { SetIniStatus("metadata", ""); return false; }
+            var current = CaptureIniGame();
+            if (game == null || current == null) { SetIniStatus("game", ""); return false; }
+            if (game.Generation != current.Generation || game.Key != current.Key || !SamePath(game.Directory, current.Directory))
+            { SetIniStatus("changed", ""); return false; }
+            return true;
+        }
+
+        static string ActiveAsiProfilePath(IniGameIdentity game)
+        {
+            if (game == null) return null;
+            var local = Path.Combine(game.Directory, "dlssnr-amd.ini");
+            if (File.Exists(local)) return local;
+            var exe = GameExe();
+            return exe != null ? DlssnrLocalData.ResolveActiveDlssnrIni(game.Directory, exe.FullName) : local;
+        }
+
+        static void RefreshAsiProfiles()
+        {
+            if (_asiProfileCombo == null) return;
+            var game = CaptureIniGame();
+            var available = _asiProfiles != null && !IniBusy();
+            var path = ActiveAsiProfilePath(game);
+            var hasIni = available && path != null && File.Exists(path);
+            _asiUpdating = true;
+            try {
+                _asiProfileCombo.Items.Clear();
+                var current = new ComboBoxItem { Content = L("当前游戏 dlssnr-amd.ini", "Current game dlssnr-amd.ini"), Tag = "" };
+                _asiProfileCombo.Items.Add(current);
+                _asiProfileCombo.SelectedItem = current;
+                foreach (var name in _asiProfiles == null ? new string[0] : _asiProfiles.List()) {
+                    var item = new ComboBoxItem { Content = name, Tag = name };
+                    _asiProfileCombo.Items.Add(item);
+                    if (name == _asiSelectedProfile) _asiProfileCombo.SelectedItem = item;
+                }
+            } catch (Exception ex) { IniFailure(ex); }
+            finally { _asiUpdating = false; }
+            _asiProfileCombo.IsEnabled = hasIni;
+            foreach (var name in new[] { "AsiProfileApplyButton", "AsiProfileSaveButton", "AsiProfileQuickSaveButton", "IniAsiImportButton", "IniAsiExportButton" })
+            {
+                var btn = (Button)_window.FindName(name);
+                if (btn != null) btn.IsEnabled = hasIni;
+            }
+            foreach (var name in new[] { "AsiProfileRenameButton", "AsiProfileDeleteButton" })
+            {
+                var btn = (Button)_window.FindName(name);
+                if (btn != null) btn.IsEnabled = hasIni && !string.IsNullOrEmpty(_asiSelectedProfile);
+            }
+            var folder = (Button)_window.FindName("AsiProfileFolderButton");
+            if (folder != null) folder.IsEnabled = available;
+        }
+
+        static void AsiProfileAction(string operation)
+        {
+            var game = CaptureIniGame();
+            if (!CanUseAsiProfileGame(game)) return;
+            var source = _asiSelectedProfile;
+            string value = "";
+            if (operation == "save" || operation == "rename") {
+                value = PromptIniName(operation == "save" ? L("保存 dlssnr-amd.ini 配置", "Save dlssnr-amd.ini profile") : L("重命名配置", "Rename profile"),
+                    operation == "save" ? game.Name + L(" 保存配置", " profile") : source);
+                if (value == null) return;
+            } else if (operation == "import") {
+                var picker = new Microsoft.Win32.OpenFileDialog { Title = L("导入 dlssnr-amd.ini 配置", "Import dlssnr-amd.ini profile"), Filter = "INI (*.ini)|*.ini", CheckFileExists = true, RestoreDirectory = true };
+                if (picker.ShowDialog(_window) != true) return;
+                source = picker.FileName;
+                value = Path.GetFileNameWithoutExtension(source);
+            } else if (operation == "export") {
+                var picker = new Microsoft.Win32.SaveFileDialog { FileName = "dlssnr-amd.ini", Filter = "INI (*.ini)|*.ini", OverwritePrompt = true, RestoreDirectory = true };
+                if (picker.ShowDialog(_window) != true) return;
+                value = picker.FileName;
+            } else if (operation == "delete" && DialogTheme.Show(_window,
+                L("删除共享配置？游戏 INI 不会改变。", "Delete this shared profile? The game INI will not change."), L("删除配置", "Delete profile"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            RunAsiProfileAction(game, operation, value, source);
+        }
+
+        static bool RunAsiProfileAction(IniGameIdentity game, string operation, string value, string source)
+        {
+            if (!CanUseAsiProfileGame(game)) return false;
+            bool locked = false, busy = false;
+            try {
+                if (operation == "folder") {
+                    Directory.CreateDirectory(_asiProfiles.RootDirectory);
+                    Process.Start(new ProcessStartInfo { FileName = _asiProfiles.RootDirectory, UseShellExecute = true });
+                    return true;
+                }
+                var target = ActiveAsiProfilePath(game);
+                if (target == null || !File.Exists(target)) { SetIniStatus("noasi", ""); return false; }
+                var status = "";
+                switch (operation) {
+                    case "save": case "quick-save":
+                        _asiSelectedProfile = _asiProfiles.Save(target, operation == "save" ? value : game.Name + L(" 保存配置", " profile"));
+                        status = "saved"; break;
+                    case "import": _asiSelectedProfile = _asiProfiles.Import(source, value); status = "imported"; break;
+                    case "rename": _asiProfiles.Rename(source, value); _asiSelectedProfile = _asiProfiles.GetSelection(game.Key); status = "renamed"; break;
+                    case "delete": _asiProfiles.Delete(source); _asiSelectedProfile = ""; status = "deleted"; break;
+                    case "export":
+                        if (string.IsNullOrEmpty(source)) File.WriteAllBytes(value, File.ReadAllBytes(target));
+                        else _asiProfiles.Export(source, value);
+                        SetIniStatus("asi-exported", Path.GetFileName(value)); return true;
+                    case "apply":
+                        locked = TryLockTarget(game.Directory);
+                        if (!locked) { SetIniStatus("locked", ""); return false; }
+                        SetBusy(true); busy = true; RefreshProfileActions();
+                        var backup = _asiProfiles.Apply(Path.GetDirectoryName(target), source);
+                        SetIniStatus("asi-imported", Path.GetFileName(backup)); return true;
+                    default: return false;
+                }
+                _asiProfiles.SetSelection(game.Key, _asiSelectedProfile);
+                SetIniStatus(status, _asiSelectedProfile);
+                return true;
+            } catch (Exception ex) {
+                var error = ex as IniProfileException;
+                if (error != null && error.Code == "invalid") SetIniStatus("invalidasi", "");
+                else IniFailure(ex);
+                return false;
+            } finally {
+                if (locked) ReleaseLock();
+                if (busy) { SetBusy(false); RefreshProfileActions(); }
+                RefreshAsiProfiles();
+            }
+        }
+
         static void InitProfiles()
         {
             if (_iniInitialized) return;
@@ -1541,9 +1727,16 @@ namespace OptScalerNR.Launcher
             _iniDeleteButton = _window.FindName("IniDeleteButton") as Button;
             _iniApplyButton = _window.FindName("IniApplyButton") as Button;
             _iniFolderButton = _window.FindName("IniFolderButton") as Button;
+            var optiMore = (System.Windows.Controls.Primitives.Popup)_window.FindName("ProfileMorePopup");
+            AlignProfilePopup(optiMore);
+            var optiMoreBtn = (Button)_window.FindName("ProfileMoreButton");
+            if (optiMoreBtn != null && optiMore != null) optiMoreBtn.Click += delegate { optiMore.IsOpen = !optiMore.IsOpen; };
+            var optiOverflow = (StackPanel)_window.FindName("ProfileOverflowActions");
+            if (optiOverflow != null && optiMore != null) optiOverflow.AddHandler(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, new RoutedEventHandler(delegate { optiMore.IsOpen = false; }));
             InitShareCode();
             try { _iniProfiles = new IniProfiles(SettingsDir()); }
             catch (Exception ex) { IniFailure(ex); }
+            InitAsiProfiles();
             if (_iniProfileCombo != null) _iniProfileCombo.SelectionChanged += delegate { IniSelectionChanged(); };
             if (_iniSearchBox != null) _iniSearchBox.TextChanged += delegate { if (!_iniUpdating) PopulateIniProfiles(); };
             if (_iniSaveButton != null) _iniSaveButton.Click += delegate { PromptSaveIniProfile(); };
@@ -1570,21 +1763,56 @@ namespace OptScalerNR.Launcher
 
         static void RefreshProfilesLanguage()
         {
-            SetLabelText("IniHeading", L("OptiScaler.ini 共享配置（整文件）", "Shared OptiScaler.ini profiles (whole file)"));
-            SetLabelText("IniSelectHint", L("选择配置后点击“应用所选配置”。", "Select a profile, then Apply selection."));
-            if (_iniSaveButton != null) _iniSaveButton.Content = L("保存…", "Save…");
+            SetLabelText("IniHeading", L("画面风格与配置", "Look & config"));
+            SetLabelText("OptiScalerConfigHeading", L("OptiScaler 配置", "OptiScaler config"));
+            SetLabelText("AsiProfilesHeading", L("dlssnr-amd 配置", "dlssnr-amd config"));
+            SetLabelText("AsiProfileApplyButton", L("应用", "Apply"));
+            SetLabelText("AsiProfileSaveButton", L("保存", "Save"));
+            SetLabelText("IniAsiImportButton", L("导入…", "Import…"));
+            SetLabelText("IniAsiExportButton", L("导出…", "Export…"));
+            SetLabelText("AsiProfileRenameButton", L("重命名…", "Rename…"));
+            SetLabelText("AsiProfileDeleteButton", L("删除", "Delete"));
+            SetLabelText("AsiProfileQuickSaveButton", L("快速保存", "Quick save"));
+            SetLabelText("AsiProfileFolderButton", L("配置文件夹", "Profiles folder"));
+            var asiMore = (Button)_window.FindName("AsiProfileMoreButton");
+            if (asiMore != null) asiMore.ToolTip = L("更多 dlssnr-amd.ini 配置操作", "More dlssnr-amd.ini profile actions");
+            var optiMore = (Button)_window.FindName("ProfileMoreButton");
+            if (optiMore != null) optiMore.ToolTip = L("更多 OptiScaler.ini 配置操作", "More OptiScaler.ini profile actions");
+            SetLabelText("IniSelectHint", "");
+            if (_iniSaveButton != null) _iniSaveButton.Content = L("保存", "Save");
             if (_iniQuickSaveButton != null) _iniQuickSaveButton.Content = L("快速保存", "Quick save");
             if (_iniImportButton != null) _iniImportButton.Content = L("导入…", "Import…");
             if (_iniExportButton != null) _iniExportButton.Content = L("导出…", "Export…");
             if (_iniRenameButton != null) _iniRenameButton.Content = L("重命名…", "Rename…");
             if (_iniDeleteButton != null) _iniDeleteButton.Content = L("删除", "Delete");
-            if (_iniApplyButton != null) _iniApplyButton.Content = L("应用所选配置", "Apply selection");
+            if (_iniApplyButton != null) _iniApplyButton.Content = L("应用", "Apply");
             if (_iniFolderButton != null) _iniFolderButton.Content = L("配置文件夹", "Profiles folder");
             if (_iniSearchBox != null) _iniSearchBox.ToolTip = L("搜索共享配置", "Search shared profiles");
             RefreshShareCodeLanguage();
+            RefreshAsiProfiles();
             PopulateIniProfiles();
             RenderIniStatus();
             RefreshProfileActions();
+        }
+
+        static void RefreshShareCodeLanguage()
+        {
+            var title = _window.FindName("StyleShareTitle") as TextBlock;
+            var sub = _window.FindName("StyleShareSub") as TextBlock;
+            if (title != null) title.Text = L("画面风格分享", "Visual style sharing");
+            if (sub != null)
+                sub.Text = L("把你调好的画面风格变成一段分享码发给朋友，或粘贴别人的码换上同款画面",
+                             "Turn your tuned look into a share code, or paste someone else's to wear it");
+            if (_styleOutButton != null)
+            {
+                _styleOutButton.Content = L("晒出我的画面", "Share My Look");
+                _styleOutButton.ToolTip = L("生成你当前画面风格的分享码（默认打开发出）", "Generate a share code for your current look (opens export)");
+            }
+            if (_styleInButton != null)
+            {
+                _styleInButton.Content = L("换上同款画面", "Use a Shared Look");
+                _styleInButton.ToolTip = L("粘贴别人的分享码，换上同款画面（默认打开导入）", "Paste a share code and wear that look (opens import)");
+            }
         }
 
         static void SetLabelText(string name, string text)
@@ -1907,8 +2135,11 @@ namespace OptScalerNR.Launcher
                 case "game": text = L("请先选择游戏文件夹。", "Select a game folder first."); break;
                 case "metadata": text = L("无法读取配置记录，请检查配置记录文件。", "Cannot read profile records. Check the profile metadata file."); break;
                 case "noini": text = L("游戏没有 OptiScaler.ini，请先安装。", "No game OptiScaler.ini. Install first."); break;
-                case "noasi": text = L("这个目录没有 dlssnr-amd.ini（ASI 插件的配置），风格码只带 ASI 的画面参数。", "No dlssnr-amd.ini here (the ASI plugin config). Style codes only carry ASI parameters."); break;
+                case "noasi": text = L("游戏没有 dlssnr-amd.ini，请先安装 ASI 组件。", "No game dlssnr-amd.ini. Install the ASI component first."); break;
+                case "asi-exported": text = L("已完整导出 dlssnr-amd.ini：", "Exported complete dlssnr-amd.ini: ") + _iniStatusDetail; break;
+                case "asi-imported": text = L("已完整导入 dlssnr-amd.ini，重启 NR 后生效。原文件备份：", "Imported complete dlssnr-amd.ini; restart NR. Original backup: ") + _iniStatusDetail; break;
                 case "invalid": text = L("不是有效的 OptiScaler.ini。", "Not a valid OptiScaler.ini."); break;
+                case "invalidasi": text = L("不是有效的 dlssnr-amd.ini。", "Not a valid dlssnr-amd.ini."); break;
                 case "extension": text = L("只能导入 .ini 文件。", "Only .ini files can be imported."); break;
                 case "source": text = L("导入文件不存在。", "The import file does not exist."); break;
                 case "missing": text = L("配置已不存在，请重新选择游戏以刷新列表。", "Profile no longer exists. Reselect the game to refresh."); break;
@@ -1927,8 +2158,7 @@ namespace OptScalerNR.Launcher
                 case "io": text = L("配置操作失败，请检查文件权限与可用空间。", "Profile operation failed. Check file permissions and free space."); break;
                 default: text = _iniProfiles == null ? L("配置库不可用。", "Profile library unavailable.")
                     : CaptureIniGame() == null ? L("选择游戏以使用共享配置。", "Select a game to use shared profiles.")
-                    : _iniProfileNames.Length == 0 ? L("暂无共享配置。可保存当前游戏 INI 或导入。", "No shared profiles yet. Save the current game INI or import one.")
-                    : L("配置对所有游戏可见；当前选择按游戏保存。", "Profiles are shared; the current selection is saved per game."); break;
+                    : _iniProfileNames.Length == 0 && (_asiProfileCombo == null || _asiProfileCombo.Items.Count <= 1) ? L("暂无共享配置", "No shared profiles") : ""; break;
             }
             _iniProfileStatus.Text = text;
             _iniProfileStatus.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
@@ -1989,29 +2219,6 @@ namespace OptScalerNR.Launcher
             RefreshShareCodeLanguage();
             if (_styleOutButton != null) _styleOutButton.IsEnabled = enabled;
             if (_styleInButton != null) _styleInButton.IsEnabled = enabled;
-        }
-
-        static void RefreshShareCodeLanguage()
-        {
-            var title = _window.FindName("StyleShareTitle") as TextBlock;
-            var sub = _window.FindName("StyleShareSub") as TextBlock;
-            if (title != null) title.Text = L(L("画面风格分享", "Visual style sharing"), "Visual style sharing");
-            if (sub != null)
-                sub.Text = L("将调好的画面参数变成一段分享码，或粘贴别人的分享码", "Turn your tuned settings into a share code, or paste someone else's");
-            if (_styleOutButton != null)
-            {
-                _styleOutButton.Content = L("导出", "Export");
-                _styleOutButton.ToolTip = ShareCodeAvailable()
-                    ? L("生成你当前画面风格的分享码（默认打开发出）", "Generate a share code for your current look (opens export)")
-                    : L("这个目录没有 dlssnr-amd.ini：风格码只带 ASI 插件的画面参数", "No dlssnr-amd.ini here: style codes only carry the ASI plugin's parameters");
-            }
-            if (_styleInButton != null)
-            {
-                _styleInButton.Content = L("导入", "Import");
-                _styleInButton.ToolTip = ShareCodeAvailable()
-                    ? L("粘贴别人的分享码，换上同款画面（默认打开导入）", "Paste a share code and wear that look (opens import)")
-                    : L("这个目录没有 dlssnr-amd.ini，没有可写入的 ASI 配置", "No dlssnr-amd.ini here, so there is no ASI config to write to");
-            }
         }
 
         // MZ code inside arbitrary pasted text (share text with a pitch line, chat quotes, anything).
