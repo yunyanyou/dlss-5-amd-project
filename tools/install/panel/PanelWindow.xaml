@@ -545,6 +545,7 @@
                 <Button x:Name="IniFolderButton" Style="{DynamicResource SubtleButton}" Height="28" FontSize="11.5" Padding="8,0"/>
                 <Button x:Name="IniSaveButton" Style="{DynamicResource SubtleButton}" Height="28" FontSize="11.5" Padding="8,0" Margin="6,0,0,0"/>
                 <Button x:Name="IniImportButton" Style="{DynamicResource SubtleButton}" Height="28" FontSize="11.5" Padding="8,0" Margin="6,0,0,0"/>
+                <Button x:Name="IniExportButton" Style="{DynamicResource SubtleButton}" Height="28" FontSize="11.5" Padding="8,0" Margin="6,0,0,0"/>
                 <Button x:Name="IniApplyButton" Style="{DynamicResource GhostButton}" Height="28" FontSize="11.5" FontWeight="SemiBold" Padding="12,0" Margin="6,0,0,0"/>
               </StackPanel>
               <TextBlock x:Name="IniHeading" Foreground="{DynamicResource ThemeInk}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
@@ -568,8 +569,10 @@
             <Border x:Name="StyleShareBar" Background="{DynamicResource ThemeControl}" BorderBrush="{DynamicResource ThemeHairline}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,12,0,0">
               <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                  <Button x:Name="StyleOutButton" Style="{DynamicResource SubtleButton}" Height="30" FontSize="11.5" Padding="12,0" Margin="6,0,0,0"/>
-                  <Button x:Name="StyleInButton" Style="{DynamicResource GhostButton}" Background="{DynamicResource ThemeAccent}" BorderThickness="0" Foreground="White" Height="30" FontSize="11.5" FontWeight="SemiBold" Padding="12,0" Margin="6,0,0,0"/>
+                  <Button x:Name="StyleOutButton" Style="{DynamicResource SubtleButton}" Height="30" FontSize="11.5" Padding="12,0" Margin="6,0,0,0"
+                          local:DialogTheme.Icon="M 8 10 V 2.5 M 5 5.5 L 8 2.5 L 11 5.5 M 3 8.5 V 13.5 H 13 V 8.5"/>
+                  <Button x:Name="StyleInButton" Style="{DynamicResource GhostButton}" Background="{DynamicResource ThemeAccent}" BorderThickness="0" Foreground="White" Height="30" FontSize="11.5" FontWeight="SemiBold" Padding="12,0" Margin="6,0,0,0"
+                          local:DialogTheme.Icon="M 8 2.5 V 10 M 5 7 L 8 10 L 11 7 M 3 8.5 V 13.5 H 13 V 8.5"/>
                 </StackPanel>
                 <StackPanel VerticalAlignment="Center">
                   <TextBlock x:Name="StyleShareTitle" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource ThemeInk}"/>

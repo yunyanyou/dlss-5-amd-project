@@ -93,7 +93,7 @@ namespace OptScalerNR.Launcher
         static ComboBox _iniProfileCombo;
         static TextBox _iniSearchBox;
         static TextBlock _iniProfileStatus;
-        static Button _iniSaveButton, _iniQuickSaveButton, _iniImportButton, _iniRenameButton, _iniDeleteButton, _iniApplyButton, _iniFolderButton;
+        static Button _iniSaveButton, _iniQuickSaveButton, _iniImportButton, _iniExportButton, _iniRenameButton, _iniDeleteButton, _iniApplyButton, _iniFolderButton;
         static string[] _iniProfileNames = new string[0];
         static string _iniSelectedProfile = "";
         static bool _iniUpdating, _iniInitialized, _panelBusy;
@@ -1536,6 +1536,7 @@ namespace OptScalerNR.Launcher
             _iniSaveButton = _window.FindName("IniSaveButton") as Button;
             _iniQuickSaveButton = _window.FindName("IniQuickSaveButton") as Button;
             _iniImportButton = _window.FindName("IniImportButton") as Button;
+            _iniExportButton = _window.FindName("IniExportButton") as Button;
             _iniRenameButton = _window.FindName("IniRenameButton") as Button;
             _iniDeleteButton = _window.FindName("IniDeleteButton") as Button;
             _iniApplyButton = _window.FindName("IniApplyButton") as Button;
@@ -1552,6 +1553,7 @@ namespace OptScalerNR.Launcher
                 SaveIniProfileCore(game, game.Name + L(" 保存配置", " profile"));
             };
             if (_iniImportButton != null) _iniImportButton.Click += delegate { PromptImportIniProfile(); };
+            if (_iniExportButton != null) _iniExportButton.Click += delegate { PromptExportIniProfile(); };
             if (_iniRenameButton != null) _iniRenameButton.Click += delegate { PromptRenameIniProfile(); };
             if (_iniDeleteButton != null) _iniDeleteButton.Click += delegate { PromptDeleteIniProfile(); };
             if (_iniApplyButton != null) _iniApplyButton.Click += delegate { ApplyIniProfile(); };
@@ -1573,6 +1575,7 @@ namespace OptScalerNR.Launcher
             if (_iniSaveButton != null) _iniSaveButton.Content = L("保存…", "Save…");
             if (_iniQuickSaveButton != null) _iniQuickSaveButton.Content = L("快速保存", "Quick save");
             if (_iniImportButton != null) _iniImportButton.Content = L("导入…", "Import…");
+            if (_iniExportButton != null) _iniExportButton.Content = L("导出…", "Export…");
             if (_iniRenameButton != null) _iniRenameButton.Content = L("重命名…", "Rename…");
             if (_iniDeleteButton != null) _iniDeleteButton.Content = L("删除", "Delete");
             if (_iniApplyButton != null) _iniApplyButton.Content = L("应用所选配置", "Apply selection");
@@ -1635,6 +1638,7 @@ namespace OptScalerNR.Launcher
             if (_iniSaveButton != null) _iniSaveButton.IsEnabled = hasIni;
             if (_iniQuickSaveButton != null) _iniQuickSaveButton.IsEnabled = hasIni;
             if (_iniImportButton != null) _iniImportButton.IsEnabled = hasGame;
+            if (_iniExportButton != null) _iniExportButton.IsEnabled = hasGame && HasIniExportSource(game, _iniSelectedProfile);
             if (_iniRenameButton != null) _iniRenameButton.IsEnabled = selected;
             if (_iniDeleteButton != null) _iniDeleteButton.IsEnabled = selected;
             if (_iniApplyButton != null) _iniApplyButton.IsEnabled = hasIni;
@@ -1753,6 +1757,36 @@ namespace OptScalerNR.Launcher
             var source = picker.FileName;
             var name = PromptIniName(L("导入共享配置", "Import shared profile"), System.IO.Path.GetFileNameWithoutExtension(source));
             if (name != null) ImportIniProfileCore(game, source, name);
+        }
+        static bool HasIniExportSource(IniGameIdentity game, string name)
+        {
+            return game != null && _iniProfiles != null && File.Exists(string.IsNullOrEmpty(name)
+                ? Path.Combine(game.Directory, "OptiScaler.ini")
+                : Path.Combine(_iniProfiles.RootDirectory, name + ".ini"));
+        }
+        static Microsoft.Win32.SaveFileDialog CreateIniExportPicker()
+        {
+            return new Microsoft.Win32.SaveFileDialog { Title = L("导出 OptiScaler.ini 配置", "Export OptiScaler.ini profile"), FileName = "OptiScaler.ini",
+                Filter = "INI (*.ini)|*.ini", OverwritePrompt = true, RestoreDirectory = true };
+        }
+        static void PromptExportIniProfile()
+        {
+            var game = CaptureIniGame();
+            var name = _iniSelectedProfile;
+            if (!CanUseIniGame(game) || !HasIniExportSource(game, name)) return;
+            var picker = CreateIniExportPicker();
+            if (picker.ShowDialog(_window) == true) ExportIniProfileCore(game, name, picker.FileName);
+        }
+        static bool ExportIniProfileCore(IniGameIdentity game, string name, string destination)
+        {
+            if (!CanUseIniGame(game)) return false;
+            if (!HasIniExportSource(game, name)) { SetIniStatus(string.IsNullOrEmpty(name) ? "noini" : "missing", ""); return false; }
+            try {
+                if (string.IsNullOrEmpty(name)) File.WriteAllBytes(destination, File.ReadAllBytes(Path.Combine(game.Directory, "OptiScaler.ini")));
+                else _iniProfiles.Export(name, destination);
+                SetIniStatus("exported", Path.GetFileName(destination));
+                return true;
+            } catch (Exception ex) { IniFailure(ex); return false; }
         }
         static void PromptRenameIniProfile()
         {
@@ -1882,6 +1916,7 @@ namespace OptScalerNR.Launcher
                 case "exists": text = L("已有同名配置，请使用其他名称。", "That profile name already exists. Choose another name."); break;
                 case "pending": text = L("已保存选择；点击“应用”后修改游戏 INI。", "Selection saved; click Apply to change the game INI."); break;
                 case "saved": text = L("已保存共享配置：", "Shared profile saved: ") + _iniStatusDetail; break;
+                case "exported": text = L("已导出 OptiScaler.ini：", "Exported OptiScaler.ini: ") + _iniStatusDetail; break;
                 case "imported": text = L("已导入：", "Imported: ") + _iniStatusDetail + L("。点击“应用”切换。", ". Click Apply to switch."); break;
                 case "renamed": text = L("已重命名：", "Renamed: ") + _iniStatusDetail; break;
                 case "deleted": text = L("已删除共享配置：", "Shared profile deleted: ") + _iniStatusDetail; break;
@@ -1896,6 +1931,7 @@ namespace OptScalerNR.Launcher
                     : L("配置对所有游戏可见；当前选择按游戏保存。", "Profiles are shared; the current selection is saved per game."); break;
             }
             _iniProfileStatus.Text = text;
+            _iniProfileStatus.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
         }
 
         // ---------------------------------------------------------------- target lock（照搬 MainWindow.TryLockTarget）
@@ -1990,8 +2026,8 @@ namespace OptScalerNR.Launcher
             switch (code.Reason) {
                 case "old": return L("旧版风格码不适用于 ASI 版本，请在当前版本重新导出。",
                                      "Old style codes do not apply to the ASI version. Export again with this version.");
-                case "prefix": return L("没认出画面分享码。确认复制了完整的分享内容（里面会有一段 MZ4 开头的字符）。",
-                                        "No share code found. Make sure you copied the full share text (including the MZ4 part).");
+                case "prefix": return L("没认出画面分享码。确认复制了完整的分享内容（里面会有一段 MZ5 开头的字符）。",
+                                        "No share code found. Make sure you copied the full share text (including the MZ5 part).");
                 case "crc": return L("内容好像没复制全，少了一截。把整段分享内容重新复制一遍试试？", "Looks like part of the text was cut off. Try copying the whole thing again.");
                 case "index": return L("这段分享码来自更新的版本，更新启动器后再试。", "This share code needs a newer launcher. Update first.");
                 case "range": return L("这段分享码的内容有问题，可能没复制全。", "The share code looks incomplete.");
