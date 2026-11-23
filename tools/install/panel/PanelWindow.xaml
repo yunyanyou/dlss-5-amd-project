@@ -27,6 +27,20 @@
   </WindowChrome.WindowChrome>
 
   <Window.Resources>
+    <!-- Section typography -->
+    <Style x:Key="SectionHeader" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{DynamicResource ThemeInk}"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+    <Style x:Key="Caption" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="{DynamicResource ThemeMuted}"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+
     <!-- Modern Dark ScrollBar -->
     <Style TargetType="{x:Type ScrollBar}">
       <Setter Property="Stylus.IsPressAndHoldEnabled" Value="false"/>
