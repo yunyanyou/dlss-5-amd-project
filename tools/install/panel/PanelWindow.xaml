@@ -3,9 +3,9 @@
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:local="clr-namespace:OptScalerNR.Launcher;assembly=OptiScalerPanel"
         Title="OptiScaler 代理切换"
-        Width="900" Height="620"
+        Width="960" Height="660"
         MinWidth="900" MinHeight="620"
-        Background="{DynamicResource ThemeBackground}"
+        Background="{DynamicResource ThemeCanvas}"
         Foreground="{DynamicResource ThemeInk}"
         FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="13"
         TextOptions.TextFormattingMode="Display"
@@ -16,10 +16,15 @@
         WindowStyle="None"
         ResizeMode="CanResize"
         BorderBrush="{DynamicResource ThemeBorder}"
-        BorderThickness="1">
-  <shell:WindowChrome.WindowChrome>
-    <shell:WindowChrome CaptionHeight="56" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0"/>
-  </shell:WindowChrome.WindowChrome>
+        BorderThickness="1"
+        AllowDrop="True">
+  <WindowChrome.WindowChrome>
+    <WindowChrome CaptionHeight="48"
+                  ResizeBorderThickness="6"
+                  CornerRadius="0"
+                  GlassFrameThickness="0,0,0,1"
+                  UseAeroCaptionButtons="False" />
+  </WindowChrome.WindowChrome>
 
   <Window.Resources>
     <!-- Modern Dark ScrollBar -->
@@ -73,28 +78,29 @@
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="28"/>
           </Grid.ColumnDefinitions>
-          <Path x:Name="Arrow" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource ThemeMuted}" Data="M 0 0 L 4 4 L 8 0 Z"/>
+          <Path x:Name="Arrow" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Width="10" Height="6" Stretch="None" Stroke="{DynamicResource ThemeMuted}" StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M 0.5 0.5 L 5 5 L 9.5 0.5"/>
         </Grid>
       </Border>
       <ControlTemplate.Triggers>
         <Trigger Property="IsMouseOver" Value="true">
-          <Setter TargetName="Border" Property="BorderBrush" Value="{DynamicResource ThemeMuted}"/>
-          <Setter TargetName="Arrow" Property="Fill" Value="{DynamicResource ThemeInk}"/>
+          <Setter TargetName="Border" Property="Background" Value="{DynamicResource ThemeControlHover}"/>
+          <Setter TargetName="Arrow" Property="Stroke" Value="{DynamicResource ThemeInk}"/>
         </Trigger>
         <Trigger Property="IsChecked" Value="true">
-          <Setter TargetName="Border" Property="BorderBrush" Value="{DynamicResource ThemeAccent}"/>
+          <Setter TargetName="Border" Property="Background" Value="{DynamicResource ThemeControlPressed}"/>
         </Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate>
 
     <!-- Dark ComboBox Style -->
     <Style TargetType="{x:Type ComboBox}">
-      <Setter Property="Background" Value="{DynamicResource ThemeSubtle}"/>
+      <Setter Property="Background" Value="{DynamicResource ThemeControl}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder}"/>
       <Setter Property="Foreground" Value="{DynamicResource ThemeInk}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Height" Value="32"/>
-      <Setter Property="Padding" Value="10,0"/>
+      <Setter Property="Padding" Value="11,0,30,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="SnapsToDevicePixels" Value="true"/>
       <Setter Property="Template">
         <Setter.Value>
@@ -109,16 +115,20 @@
                                 ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
                                 Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Left"/>
               <Popup Name="Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True"
-                     Focusable="False" PopupAnimation="Slide">
+                     Focusable="False" PopupAnimation="Fade">
                 <Grid Name="DropDown" SnapsToDevicePixels="True" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
-                  <Border x:Name="DropDownBorder" Background="{DynamicResource ThemeSubtle}" BorderThickness="1" BorderBrush="{DynamicResource ThemeBorder}" CornerRadius="6" Margin="0,4,0,4">
-                    <ScrollViewer Margin="4,4" SnapsToDevicePixels="True">
+                  <Border x:Name="DropDownBorder" Background="{DynamicResource ThemeCardBg}" BorderThickness="1" BorderBrush="{DynamicResource ThemeBorder}" CornerRadius="8" Margin="6,4,6,10">
+                    <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="3" Direction="270" Opacity="0.16"/></Border.Effect>
+                    <ScrollViewer Margin="4" SnapsToDevicePixels="True">
                       <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
                     </ScrollViewer>
                   </Border>
                 </Grid>
               </Popup>
             </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>
+            </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
@@ -128,11 +138,12 @@
     <Style TargetType="{x:Type ComboBoxItem}">
       <Setter Property="SnapsToDevicePixels" Value="true"/>
       <Setter Property="Foreground" Value="{DynamicResource ThemeInk}"/>
-      <Setter Property="Padding" Value="10,6"/>
+      <Setter Property="Padding" Value="11,7"/>
+      <Setter Property="Margin" Value="0,1"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="{x:Type ComboBoxItem}">
-            <Border x:Name="Bd" Padding="{TemplateBinding Padding}" CornerRadius="4" Background="Transparent" SnapsToDevicePixels="true">
+            <Border x:Name="Bd" Padding="{TemplateBinding Padding}" CornerRadius="5" Background="Transparent" SnapsToDevicePixels="true">
               <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
@@ -149,7 +160,7 @@
       </Setter>
     </Style>
     <Style x:Key="LibraryFilter" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
-      <Setter Property="Background" Value="{DynamicResource ThemeSurface}"/>
+      <Setter Property="Background" Value="{DynamicResource ThemeControl}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="FocusVisualStyle" Value="{DynamicResource KeyboardFocus}"/>
     </Style>
@@ -167,7 +178,7 @@
         <Setter.Value>
           <ControlTemplate TargetType="{x:Type CheckBox}">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-              <Border x:Name="Box" Width="18" Height="18" CornerRadius="4" Background="{DynamicResource ThemeSubtle}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1.5" VerticalAlignment="Center" Margin="0,0,8,0">
+              <Border x:Name="Box" Width="18" Height="18" CornerRadius="4" Background="{DynamicResource ThemeControl}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1.5" VerticalAlignment="Center" Margin="0,0,8,0">
                 <Path x:Name="Check" Data="M 3 8 L 7 12 L 14 4" Stroke="{DynamicResource ThemeOnAccent}" StrokeThickness="2" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"/>
               </Border>
               <ContentPresenter VerticalAlignment="Center"/>
@@ -188,42 +199,46 @@
     </Style>
 
     <!-- Card Surface Style -->
-    <Style x:Key="Surface" TargetType="Border">
-      <Setter Property="Background" Value="{DynamicResource ThemeSurface}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder}"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="14"/>
+    <Style x:Key="Card" TargetType="Border">
+      <Setter Property="Background" Value="{DynamicResource ThemeCardBg}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource ThemeHairline}"/>
+      <Setter Property="BorderThickness" Value="{DynamicResource ThemeCardBorderThickness}"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="16,14"/>
     </Style>
+    <Style x:Key="Surface" TargetType="Border" BasedOn="{StaticResource Card}"/>
 
     <!-- Status Pill RadioButton Style -->
     <Style x:Key="PillRadio" TargetType="{x:Type RadioButton}">
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Foreground" Value="{DynamicResource ThemeInk}"/>
       <Setter Property="FontSize" Value="12"/>
-      <Setter Property="FontWeight" Value="Medium"/>
       <Setter Property="Margin" Value="0,0,8,8"/>
-      <Setter Property="FontFamily" Value="Consolas"/>
-      <Setter Property="FocusVisualStyle" Value="{DynamicResource KeyboardFocus}"/>
+      <Setter Property="FontFamily" Value="Cascadia Mono, Consolas"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="{x:Type RadioButton}">
             <Grid x:Name="Body">
-              <Border x:Name="PillBorder" CornerRadius="15" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Background="{DynamicResource ThemeSubtle}"/>
-              <Border CornerRadius="15" IsHitTestVisible="False"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#10FFFFFF" Offset="0"/><GradientStop Color="#00000000" Offset="1"/></LinearGradientBrush></Border.Background></Border>
-              <StackPanel x:Name="Label" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,6">
-                <Ellipse x:Name="Indicator" Width="6" Height="6" Fill="{DynamicResource ThemeMuted}" Margin="0,0,7,0" VerticalAlignment="Center"/>
+              <Border x:Name="PillBorder" CornerRadius="15" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Background="{DynamicResource ThemeControl}"/>
+              <Border x:Name="Hover" CornerRadius="15" Background="{DynamicResource ThemeInk}" Opacity="0" IsHitTestVisible="False"/>
+              <StackPanel x:Name="Label" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,6,14,6">
+                <Ellipse x:Name="Indicator" Width="6" Height="6" Fill="{DynamicResource ThemeFaint}" Margin="0,0,8,0" VerticalAlignment="Center"/>
                 <ContentPresenter VerticalAlignment="Center" TextElement.FontFamily="{TemplateBinding FontFamily}" TextElement.FontSize="{TemplateBinding FontSize}"/>
               </StackPanel>
-              <Border x:Name="KeyboardRing" Margin="-3" CornerRadius="18" BorderThickness="1.5" BorderBrush="{DynamicResource ThemeMuted}" Visibility="Collapsed" IsHitTestVisible="False"/>
+              <Border x:Name="KeyboardRing" Margin="-3" CornerRadius="18" BorderThickness="2" BorderBrush="{DynamicResource ThemeInk}" Visibility="Collapsed" IsHitTestVisible="False"/>
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="local:DialogTheme.KeyboardFocusVisible" Value="True"><Setter TargetName="KeyboardRing" Property="Visibility" Value="Visible"/></Trigger>
-              <Trigger Property="IsMouseOver" Value="true"><Setter TargetName="PillBorder" Property="Background" Value="{DynamicResource ThemeHover}"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="true">
+                <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0.05" Duration="0:0:0.12"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
+                <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.15"/></Storyboard></BeginStoryboard></Trigger.ExitActions>
+              </Trigger>
               <Trigger Property="IsChecked" Value="true">
-                <Setter TargetName="PillBorder" Property="BorderBrush" Value="#202938"/>
-                <Setter TargetName="PillBorder" Property="Background"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#252D3E" Offset="0"/><GradientStop Color="#111725" Offset="1"/></LinearGradientBrush></Setter.Value></Setter>
+                <Setter TargetName="PillBorder" Property="BorderBrush" Value="{DynamicResource ThemeAccentBorder}"/>
+                <Setter TargetName="PillBorder" Property="Background" Value="{DynamicResource ThemeAccentSoft}"/>
                 <Setter TargetName="Indicator" Property="Fill" Value="{DynamicResource ThemeAccent}"/>
-                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="Foreground" Value="{DynamicResource ThemeAccentText}"/>
               </Trigger>
               <Trigger Property="IsPressed" Value="True"><Setter TargetName="Label" Property="Opacity" Value="0.75"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Body" Property="Opacity" Value="0.45"/></Trigger>
@@ -233,35 +248,30 @@
       </Setter>
     </Style>
 
-    <!-- Window Caption Buttons (Modern Fluent Integrated Chrome) -->
+    <!-- Win11 Caption Buttons: 46px wide, vector glyphs in a 10x10 box (local:DialogTheme.Icon) -->
     <Style x:Key="CaptionButton" TargetType="Button">
-      <Setter Property="Width" Value="32"/>
-      <Setter Property="Height" Value="32"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Width" Value="46"/>
+      <Setter Property="Height" Value="48"/>
+      <Setter Property="VerticalAlignment" Value="Top"/>
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Foreground" Value="{DynamicResource ThemeInk}"/>
       <Setter Property="BorderThickness" Value="0"/>
-      <Setter Property="FontSize" Value="12"/>
-      <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Grid>
-              <Border x:Name="Bd" Background="{TemplateBinding Background}">
-                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-              </Border>
-              <Border x:Name="KeyboardRing" Margin="2" BorderThickness="1.5" BorderBrush="{DynamicResource ThemeMuted}" Visibility="Collapsed" IsHitTestVisible="False"/>
+            <Grid Background="Transparent">
+              <Border x:Name="Bd" Background="{TemplateBinding Background}"/>
+              <Border x:Name="Hover" Background="{TemplateBinding Foreground}" Opacity="0"/>
+              <Path x:Name="Glyph" Width="10" Height="10" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center" SnapsToDevicePixels="True"
+                    Data="{Binding Path=(local:DialogTheme.Icon), RelativeSource={RelativeSource TemplatedParent}}"
+                    Stroke="{TemplateBinding Foreground}" StrokeThickness="1"/>
+              <Border x:Name="KeyboardRing" Margin="2" BorderThickness="2" BorderBrush="{DynamicResource ThemeInk}" Visibility="Collapsed" IsHitTestVisible="False"/>
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="local:DialogTheme.KeyboardFocusVisible" Value="True"><Setter TargetName="KeyboardRing" Property="Visibility" Value="Visible"/></Trigger>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeSubtle}"/>
-                <Setter Property="Foreground" Value="{DynamicResource ThemeInk}"/>
-              </Trigger>
-              <Trigger Property="IsPressed" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeSubtle}"/>
-              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="0.07"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="0.04"/><Setter TargetName="Glyph" Property="Opacity" Value="0.7"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -269,32 +279,32 @@
     </Style>
 
     <Style x:Key="CloseCaptionButton" TargetType="Button">
-      <Setter Property="Width" Value="32"/>
-      <Setter Property="Height" Value="32"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Width" Value="46"/>
+      <Setter Property="Height" Value="48"/>
+      <Setter Property="VerticalAlignment" Value="Top"/>
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Foreground" Value="{DynamicResource ThemeInk}"/>
       <Setter Property="BorderThickness" Value="0"/>
-      <Setter Property="FontSize" Value="12"/>
-      <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Grid>
-              <Border x:Name="Bd" Background="{TemplateBinding Background}">
-                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-              </Border>
-              <Border x:Name="KeyboardRing" Margin="2" BorderThickness="1.5" BorderBrush="{DynamicResource ThemeMuted}" Visibility="Collapsed" IsHitTestVisible="False"/>
+            <Grid Background="Transparent">
+              <Border x:Name="Bd" Background="{TemplateBinding Background}"/>
+              <Path x:Name="Glyph" Width="10" Height="10" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Data="{Binding Path=(local:DialogTheme.Icon), RelativeSource={RelativeSource TemplatedParent}}"
+                    Stroke="{TemplateBinding Foreground}" StrokeThickness="1"/>
+              <Border x:Name="KeyboardRing" Margin="2" BorderThickness="2" BorderBrush="{DynamicResource ThemeInk}" Visibility="Collapsed" IsHitTestVisible="False"/>
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="local:DialogTheme.KeyboardFocusVisible" Value="True"><Setter TargetName="KeyboardRing" Property="Visibility" Value="Visible"/></Trigger>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="#FFE81123"/>
-                <Setter Property="Foreground" Value="{DynamicResource ThemeOnAccent}"/>
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeCloseHover}"/>
+                <Setter TargetName="Glyph" Property="Stroke" Value="{DynamicResource ThemeOnAccent}"/>
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="#FFF1707A"/>
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeClosePressed}"/>
+                <Setter TargetName="Glyph" Property="Stroke" Value="{DynamicResource ThemeOnAccent}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -303,16 +313,18 @@
     </Style>
 
     <Style x:Key="GameContextMenu" TargetType="ContextMenu">
-      <Setter Property="Background" Value="{DynamicResource ThemeSubtle}"/>
+      <Setter Property="Background" Value="{DynamicResource ThemeCardBg}"/>
       <Setter Property="Foreground" Value="{DynamicResource ThemeInk}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Padding" Value="4"/>
+      <Setter Property="HasDropShadow" Value="False"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ContextMenu">
             <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}" Margin="6,2,6,10">
+              <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="3" Direction="270" Opacity="0.16"/></Border.Effect>
               <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
             </Border>
           </ControlTemplate>
@@ -321,12 +333,13 @@
     </Style>
     <Style x:Key="GameContextMenuItem" TargetType="MenuItem">
       <Setter Property="Foreground" Value="{DynamicResource ThemeInk}"/>
-      <Setter Property="Padding" Value="12,8"/>
-      <Setter Property="MinWidth" Value="160"/>
+      <Setter Property="Padding" Value="12,7"/>
+      <Setter Property="MinWidth" Value="180"/>
+      <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="MenuItem">
-            <Border x:Name="MenuItemBorder" Background="Transparent" CornerRadius="4" Padding="{TemplateBinding Padding}">
+            <Border x:Name="MenuItemBorder" Background="Transparent" CornerRadius="5" Padding="{TemplateBinding Padding}" Margin="0,1">
               <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
             </Border>
             <ControlTemplate.Triggers>
@@ -334,7 +347,7 @@
                 <Setter TargetName="MenuItemBorder" Property="Background" Value="{DynamicResource ThemeHover}"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Foreground" Value="{DynamicResource ThemeMuted}"/>
+                <Setter Property="Foreground" Value="{DynamicResource ThemeFaint}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -346,39 +359,7 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Separator">
-            <Border Height="1" Background="{DynamicResource ThemeBorder}" SnapsToDevicePixels="True"/>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-
-    <!-- Game List Item Style with Crimson Selection Accent -->
-    <Style TargetType="ListBoxItem">
-      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-      <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="Foreground" Value="{DynamicResource ThemeInk}"/>
-      <Setter Property="Padding" Value="0"/>
-      <Setter Property="Margin" Value="0,2"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="ListBoxItem">
-            <Grid>
-              <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderThickness="1" BorderBrush="Transparent" CornerRadius="12" SnapsToDevicePixels="True"/>
-              <Border x:Name="Accent" Background="{DynamicResource ThemeAccent}" Width="3" Height="22" CornerRadius="1.5" HorizontalAlignment="Left" Visibility="Collapsed"/>
-              <ContentPresenter Margin="9,7"/>
-            </Grid>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="true">
-                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeSubtle}"/>
-              </Trigger>
-              <Trigger Property="IsSelected" Value="true">
-                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeSubtle}"/>
-                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ThemeBorder}"/>
-                <Setter TargetName="Bd" Property="Effect"><Setter.Value><DropShadowEffect BlurRadius="5" ShadowDepth="1" Opacity="0.08"/></Setter.Value></Setter>
-                <Setter TargetName="Accent" Property="Visibility" Value="Visible"/>
-              </Trigger>
-            </ControlTemplate.Triggers>
+            <Border Height="1" Background="{DynamicResource ThemeHairline}" SnapsToDevicePixels="True"/>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
@@ -386,58 +367,59 @@
   </Window.Resources>
 
   <DockPanel>
-    <!-- 顶栏：60px，与 MainWindow 同高 -->
-    <Border DockPanel.Dock="Top" Height="60" Background="{DynamicResource ThemeSurface}"
-            BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="0,0,0,1">
+    <!-- 顶栏：48px Fluent 沉浸式标题栏 -->
+    <Border DockPanel.Dock="Top" Height="48" Background="{DynamicResource ThemeCanvas}"
+            BorderBrush="{DynamicResource ThemeHairline}" BorderThickness="0,0,0,1">
       <Grid Margin="16,0,0,0">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto"/>
           <ColumnDefinition Width="*"/>
           <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
 
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-          <Border Width="26" Height="26" CornerRadius="8" Margin="0,0,9,0">
-            <Border.Background>
-              <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#FF4D4D" Offset="0"/>
-                <GradientStop Color="#C40E1E" Offset="1"/>
-              </LinearGradientBrush>
-            </Border.Background>
-            <TextBlock Text="N" Foreground="White" FontWeight="Bold"
-                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          <Border Width="22" Height="22" CornerRadius="6" Margin="0,0,10,0" SnapsToDevicePixels="True">
+            <Border.Background><SolidColorBrush Color="{Binding Color, Source={StaticResource ThemeAccent}}"/></Border.Background>
+            <Path Data="M 0.75 9.25 V 0.75 L 6.25 9.25 V 0.75" Width="7" Height="10" Stretch="None" Stroke="{DynamicResource ThemeOnAccent}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Border>
-          <TextBlock Text="OptiScaler 代理切换" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          <TextBlock Text="OptiScaler 代理切换" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          <Border Background="{DynamicResource ThemeControl}" CornerRadius="4" Padding="6,2" Margin="10,0,0,0" VerticalAlignment="Center">
+            <TextBlock Text="Proxy Switcher" FontSize="10.5" Foreground="{DynamicResource ThemeFaint}"/>
+          </Border>
         </StackPanel>
 
-        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-          <Border Background="{DynamicResource ThemeSubtle}" CornerRadius="16" Padding="2" Margin="0,0,5,0">
+        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+          <Border Background="{DynamicResource ThemeControl}" CornerRadius="6" Padding="2" Margin="0,0,8,0">
             <StackPanel Orientation="Horizontal">
-              <Button x:Name="LangZh" Style="{DynamicResource GhostButton}" Width="30" Height="28" Padding="0"
+              <Button x:Name="LangZh" Style="{DynamicResource SubtleButton}" Width="30" Height="26" Padding="0" FontSize="11.5"
                       shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
-              <Button x:Name="LangEn" Content="EN" Style="{DynamicResource GhostButton}" Width="30" Height="28" Padding="0"
+              <Button x:Name="LangEn" Content="EN" Style="{DynamicResource SubtleButton}" Width="30" Height="26" Padding="0" FontSize="11.5"
                       shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
             </StackPanel>
           </Border>
-          <Button x:Name="ThemeToggle" Style="{DynamicResource GhostButton}" Width="36" Padding="0" Margin="0,0,5,0"
+          <Button x:Name="ThemeToggle" Style="{DynamicResource IconButton}" Width="32" Height="32" Margin="0,0,2,0"
                   shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
-          <Button x:Name="MinBtn" Content="—" Style="{StaticResource CaptionButton}"
+        </StackPanel>
+
+        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Top">
+          <Button x:Name="MinBtn" Style="{StaticResource CaptionButton}" local:DialogTheme.Icon="M 0 5.5 H 10"
                   shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
-          <Button x:Name="MaxBtn" Content="▢" Style="{StaticResource CaptionButton}"
+          <Button x:Name="MaxBtn" Style="{StaticResource CaptionButton}" local:DialogTheme.Icon="M 1.5 0.5 H 8.5 A 1 1 0 0 1 9.5 1.5 V 8.5 A 1 1 0 0 1 8.5 9.5 H 1.5 A 1 1 0 0 1 0.5 8.5 V 1.5 A 1 1 0 0 1 1.5 0.5 Z"
                   shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
-          <Button x:Name="CloseBtn" Content="✕" Style="{StaticResource CloseCaptionButton}"
+          <Button x:Name="CloseBtn" Style="{StaticResource CloseCaptionButton}" local:DialogTheme.Icon="M 0.5 0.5 L 9.5 9.5 M 9.5 0.5 L 0.5 9.5"
                   shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
         </StackPanel>
       </Grid>
     </Border>
 
-    <!-- 底栏：44px，与 MainWindow 同构（LED + 状态 + 竖线 + 作者 + 硬件） -->
-    <Border DockPanel.Dock="Bottom" Height="44" Background="{DynamicResource ThemeSurface}"
-            BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="0,1,0,0">
-      <DockPanel Margin="18,0">
+    <!-- 底栏：34px 状态栏（LED + 状态 + 竖线 + 硬件 + 作者 + 日志） -->
+    <Border DockPanel.Dock="Bottom" Height="34" Background="{DynamicResource ThemeCanvas}"
+            BorderBrush="{DynamicResource ThemeHairline}" BorderThickness="0,1,0,0">
+      <DockPanel Margin="16,0,10,0">
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-          <Button x:Name="QuickLogButton" Content="诊断日志" Style="{DynamicResource GhostButton}" BorderThickness="0"
-                  Background="Transparent" Padding="9,0" VerticalAlignment="Center"/>
+          <Button x:Name="QuickLogButton" Style="{DynamicResource SubtleButton}" Height="26" MinHeight="26" Padding="8,0" FontSize="11.5" Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center"
+                  local:DialogTheme.Icon="M 4 1.75 H 9.5 L 12.5 4.75 V 14.25 H 4 Z M 9.5 1.75 V 4.75 H 12.5 M 6 8 H 10.5 M 6 10.5 H 10.5"/>
         </StackPanel>
         <Grid Height="26" VerticalAlignment="Center">
           <Grid.ColumnDefinitions>
@@ -448,13 +430,13 @@
             <Ellipse x:Name="BottomLed" Width="6" Height="6" VerticalAlignment="Center"
                      Fill="{DynamicResource ThemeSuccess}" Margin="0,0,8,0"/>
             <TextBlock x:Name="BottomStatus" VerticalAlignment="Center" Foreground="{DynamicResource ThemeMuted}"
-                       FontSize="11" MaxWidth="240" TextTrimming="CharacterEllipsis"/>
-            <Border Width="1" Height="14" Background="{DynamicResource ThemeBorder}" Margin="12,0"
+                       FontSize="11.5" MaxWidth="240" TextTrimming="CharacterEllipsis"/>
+            <Border Width="1" Height="12" Background="{DynamicResource ThemeHairline}" Margin="12,0"
                     VerticalAlignment="Center"/>
           </StackPanel>
           <DockPanel Grid.Column="1" VerticalAlignment="Center">
-            <TextBlock DockPanel.Dock="Right" FontSize="11" Foreground="{DynamicResource ThemeMuted}"
-                       VerticalAlignment="Center">
+            <TextBlock DockPanel.Dock="Right" FontSize="11.5" Foreground="{DynamicResource ThemeFaint}"
+                       VerticalAlignment="Center" Margin="12,0,10,0">
               <Run x:Name="PackCaption" Text="整合："/><Hyperlink x:Name="PackLink" NavigateUri="https://space.bilibili.com/166753728"
                          Cursor="Hand">
                 <Hyperlink.Style>
@@ -463,7 +445,7 @@
                     <Setter Property="TextDecorations" Value="{x:Null}"/>
                     <Style.Triggers>
                       <Trigger Property="IsMouseOver" Value="True">
-                        <Setter Property="Foreground" Value="{DynamicResource ThemeAccent}"/>
+                        <Setter Property="Foreground" Value="{DynamicResource ThemeAccentText}"/>
                         <Setter Property="TextDecorations" Value="Underline"/>
                       </Trigger>
                     </Style.Triggers>
@@ -480,7 +462,7 @@
                     <Setter Property="TextDecorations" Value="{x:Null}"/>
                     <Style.Triggers>
                       <Trigger Property="IsMouseOver" Value="True">
-                        <Setter Property="Foreground" Value="{DynamicResource ThemeAccent}"/>
+                        <Setter Property="Foreground" Value="{DynamicResource ThemeAccentText}"/>
                         <Setter Property="TextDecorations" Value="Underline"/>
                       </Trigger>
                     </Style.Triggers>
@@ -489,27 +471,27 @@
                 TheAutomatic
               </Hyperlink>
             </TextBlock>
-            <TextBlock x:Name="HardwareInfo" VerticalAlignment="Center" Foreground="{DynamicResource ThemeMuted}"
-                       FontSize="11" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="HardwareInfo" VerticalAlignment="Center" Foreground="{DynamicResource ThemeFaint}"
+                       FontSize="11.5" TextTrimming="CharacterEllipsis"/>
           </DockPanel>
         </Grid>
       </DockPanel>
     </Border>
 
-    <!-- 主体：左注入列表 240 + 间距 + 右内容（游戏卡 / 兼容修复 / ini 共享配置） -->
+    <!-- 主体：左注入列表 260 + 间距 + 右内容（游戏卡 / 兼容修复 / ini 共享配置） -->
     <Grid Margin="16">
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="255"/>
+        <ColumnDefinition Width="260"/>
         <ColumnDefinition Width="14"/>
         <ColumnDefinition Width="*"/>
       </Grid.ColumnDefinitions>
 
-      <Border Style="{StaticResource Surface}" Padding="10">
+      <Border Style="{StaticResource Card}" Padding="12">
         <DockPanel>
-          <StackPanel DockPanel.Dock="Top" Margin="2,0,2,8">
-            <TextBlock x:Name="ProxyHeading" Text="注入代理" FontWeight="Bold" FontSize="14"/>
+          <StackPanel DockPanel.Dock="Top" Margin="4,2,4,10">
+            <TextBlock x:Name="ProxyHeading" Text="注入代理" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource ThemeInk}"/>
             <TextBlock x:Name="ProxyHint" Text="点击切换，立即生效" Foreground="{DynamicResource ThemeMuted}"
-                       FontSize="11" Margin="0,3,0,0" LineHeight="15" LineStackingStrategy="BlockLineHeight"
+                       FontSize="11.5" Margin="0,4,0,0" LineHeight="16" LineStackingStrategy="BlockLineHeight"
                        TextWrapping="Wrap"/>
           </StackPanel>
           <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -520,54 +502,52 @@
 
       <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Focusable="False" IsTabStop="False" FocusVisualStyle="{x:Null}">
         <StackPanel>
-        <!-- 游戏卡：上游 HeroCard 的底子（深底 + 大图 + 渐变 + monogram），内容区自排：
-             路径 → 大字游戏名 → 分组说明行（标签+内容）→ 底部横排按钮。文字多时向下扩展。 -->
-        <Border x:Name="HeroCard" Background="#101522" CornerRadius="18" MinHeight="170" ClipToBounds="True" Margin="0,0,0,12">
+        <!-- 游戏卡：上游 HeroCard 的底子（深底 + 大图 + 渐变 + monogram） -->
+        <Border x:Name="HeroCard" Background="#101522" CornerRadius="10" MinHeight="170" ClipToBounds="True" Margin="0,0,0,12">
           <Grid>
             <TextBlock x:Name="HeroMonogram" Text="N" FontSize="190" FontWeight="Black" Foreground="#26394C" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,-50,40,-50"/>
-            <!-- 背景用 ImageBrush 而不是 Image 控件：画刷不参与布局测量，图片怎么放大都撑不高卡片 -->
             <Border><Border.Background><ImageBrush x:Name="HeroBgBrush" Stretch="UniformToFill" Opacity="0.75"/></Border.Background></Border>
             <Border><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#F2101522" Offset="0"/><GradientStop Color="#B0101522" Offset="0.55"/><GradientStop Color="#50101522" Offset="1"/></LinearGradientBrush></Border.Background></Border>
             <Border><Border.Background><LinearGradientBrush StartPoint="0,1" EndPoint="0,0"><GradientStop Color="#C0101522" Offset="0"/><GradientStop Color="#00101522" Offset="1"/></LinearGradientBrush></Border.Background></Border>
             <StackPanel Margin="20,16" VerticalAlignment="Center">
-              <TextBlock x:Name="HeroKicker" Foreground="#9BA8BA" FontSize="10" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-              <TextBlock x:Name="HeroTitle" FontSize="25" FontWeight="Bold" Foreground="White" Margin="0,4,0,7" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+              <TextBlock x:Name="HeroKicker" Foreground="#9BA8BA" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+              <TextBlock x:Name="HeroTitle" FontSize="24" FontWeight="Bold" Foreground="White" Margin="0,4,0,8" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
               <StackPanel x:Name="HeroFacts"/>
             </StackPanel>
             <ProgressBar x:Name="HeroProgress" Height="3" VerticalAlignment="Bottom" Foreground="{DynamicResource ThemeAccent}" Background="#30405060" BorderThickness="0"/>
           </Grid>
         </Border>
 
-        <!-- 兼容修复：结构与文案照抄上游“配置与运行库兼容诊断”区的 compat 部分 -->
-        <Border Style="{StaticResource Surface}" Padding="15,12" Margin="0,0,0,12">
+        <!-- 兼容修复卡片 -->
+        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
           <StackPanel>
-            <TextBlock x:Name="DiagnosticsHeading" Text="配置与运行库兼容诊断" Foreground="{DynamicResource ThemeMuted}" FontSize="11.5" Margin="0,0,0,10"/>
-            <TextBlock x:Name="CompatSummary" TextWrapping="Wrap" Foreground="{DynamicResource ThemeMuted}" FontSize="10.5" Margin="0,0,0,9"/>
-            <WrapPanel Margin="0,0,0,9">
-              <Button x:Name="CompatRepairBtn" Content="兼容修复" Style="{DynamicResource GhostButton}" Height="27" FontSize="11" IsEnabled="False"/>
-              <Button x:Name="CompatRestoreBtn" Content="恢复原文件" Style="{DynamicResource GhostButton}" Height="27" FontSize="11" Margin="8,0,0,0" IsEnabled="False"/>
-              <Button x:Name="CompatHelpBtn" Content="?" Style="{DynamicResource GhostButton}" Width="27" Height="27" Padding="0" Margin="8,0,0,0"/>
+            <TextBlock x:Name="DiagnosticsHeading" Text="配置与运行库兼容诊断" Foreground="{DynamicResource ThemeInk}" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,8"/>
+            <TextBlock x:Name="CompatSummary" TextWrapping="Wrap" Foreground="{DynamicResource ThemeMuted}" FontSize="11.5" Margin="0,0,0,10"/>
+            <WrapPanel Margin="0,0,0,10">
+              <Button x:Name="CompatRepairBtn" Content="兼容修复" Style="{DynamicResource SubtleButton}" Height="28" FontSize="12" IsEnabled="False"/>
+              <Button x:Name="CompatRestoreBtn" Content="恢复原文件" Style="{DynamicResource SubtleButton}" Height="28" FontSize="12" Margin="8,0,0,0" IsEnabled="False"/>
+              <Button x:Name="CompatHelpBtn" Content="?" Style="{DynamicResource SubtleButton}" Width="28" Height="28" Padding="0" Margin="8,0,0,0"/>
             </WrapPanel>
-            <Border Height="1" Background="{DynamicResource ThemeBorder}" Margin="0,0,0,9"/>
-            <TextBlock x:Name="CompatStatus" TextWrapping="Wrap" Foreground="{DynamicResource ThemeAccent}" FontSize="10.5" Margin="0,0,0,9"/>
+            <Border Height="1" Background="{DynamicResource ThemeHairline}" Margin="0,0,0,10"/>
+            <TextBlock x:Name="CompatStatus" TextWrapping="Wrap" Foreground="{DynamicResource ThemeAccentText}" FontSize="11.5" Margin="0,0,0,10"/>
             <WrapPanel Margin="0,0,0,0">
-              <Button x:Name="OptiBtn" Content="安装 OptiPatcher（DLSS 伪装增强）" Style="{DynamicResource GhostButton}" Height="27" FontSize="11" Padding="12,0"/>
-              <Button x:Name="LogBtn" Content="打开日志" Style="{DynamicResource GhostButton}" Height="27" FontSize="11" Padding="8,0" Margin="8,0,0,0"/>
+              <Button x:Name="OptiBtn" Content="安装 OptiPatcher（DLSS 伪装增强）" Style="{DynamicResource CardAction}" Height="28" FontSize="12" Padding="12,0"/>
+              <Button x:Name="LogBtn" Content="打开日志" Style="{DynamicResource SubtleButton}" Height="28" FontSize="12" Padding="10,0" Margin="8,0,0,0"/>
             </WrapPanel>
           </StackPanel>
         </Border>
 
-        <!-- ini 共享配置卡片：逐行照搬上游 MainWindow 的同名区块 -->
-        <Border Background="{DynamicResource ThemeSubtle}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="12" Padding="10">
+        <!-- ini 共享配置卡片 -->
+        <Border Style="{StaticResource Card}">
           <StackPanel>
-            <DockPanel Margin="0,0,0,8">
+            <DockPanel Margin="0,0,0,10">
               <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <Button x:Name="IniFolderButton" Style="{DynamicResource GhostButton}" Height="25" FontSize="10.5" Padding="8,0"/>
-                <Button x:Name="IniSaveButton" Style="{DynamicResource GhostButton}" Height="25" FontSize="10.5" Padding="8,0" Margin="5,0,0,0"/>
-                <Button x:Name="IniImportButton" Style="{DynamicResource GhostButton}" Height="25" FontSize="10.5" Padding="8,0" Margin="5,0,0,0"/>
-                <Button x:Name="IniApplyButton" Style="{DynamicResource GhostButton}" Height="25" FontSize="10.5" Padding="12,0" Margin="5,0,0,0"/>
+                <Button x:Name="IniFolderButton" Style="{DynamicResource SubtleButton}" Height="28" FontSize="11.5" Padding="8,0"/>
+                <Button x:Name="IniSaveButton" Style="{DynamicResource SubtleButton}" Height="28" FontSize="11.5" Padding="8,0" Margin="6,0,0,0"/>
+                <Button x:Name="IniImportButton" Style="{DynamicResource SubtleButton}" Height="28" FontSize="11.5" Padding="8,0" Margin="6,0,0,0"/>
+                <Button x:Name="IniApplyButton" Style="{DynamicResource GhostButton}" Height="28" FontSize="11.5" FontWeight="SemiBold" Padding="12,0" Margin="6,0,0,0"/>
               </StackPanel>
-              <TextBlock x:Name="IniHeading" Foreground="{DynamicResource ThemeMuted}" FontSize="11" VerticalAlignment="Center"/>
+              <TextBlock x:Name="IniHeading" Foreground="{DynamicResource ThemeInk}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
             </DockPanel>
             <Grid>
               <Grid.ColumnDefinitions>
@@ -576,28 +556,28 @@
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
               </Grid.ColumnDefinitions>
-              <ComboBox x:Name="IniProfileCombo" Height="30"/>
-              <TextBox x:Name="IniSearchBox" Grid.Column="1" Height="30" Margin="6,0,0,0" Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeInk}" BorderBrush="{DynamicResource ThemeBorder}" Padding="8,5"/>
-              <Button x:Name="IniRenameButton" Grid.Column="2" Style="{DynamicResource GhostButton}" Height="30" Padding="8,0" FontSize="10.5" Margin="6,0,0,0"/>
-              <Button x:Name="IniDeleteButton" Grid.Column="3" Style="{DynamicResource GhostButton}" Height="30" Padding="8,0" FontSize="10.5" Margin="6,0,0,0"/>
+              <ComboBox x:Name="IniProfileCombo" Height="32"/>
+              <TextBox x:Name="IniSearchBox" Grid.Column="1" Height="32" Margin="6,0,0,0" Background="{DynamicResource ThemeControl}" Foreground="{DynamicResource ThemeInk}" BorderBrush="{DynamicResource ThemeBorder}" Padding="8,5" VerticalContentAlignment="Center"/>
+              <Button x:Name="IniRenameButton" Grid.Column="2" Style="{DynamicResource SubtleButton}" Height="32" Padding="10,0" FontSize="11.5" Margin="6,0,0,0"/>
+              <Button x:Name="IniDeleteButton" Grid.Column="3" Style="{DynamicResource SubtleButton}" Height="32" Padding="10,0" FontSize="11.5" Margin="6,0,0,0"/>
             </Grid>
             <DockPanel Margin="0,8,0,0">
-              <Button x:Name="IniQuickSaveButton" Style="{DynamicResource GhostButton}" Height="25" FontSize="10.5" Padding="8,0" Margin="0,0,10,0"/>
-              <TextBlock x:Name="IniSelectHint" Foreground="{DynamicResource ThemeMuted}" FontSize="10" VerticalAlignment="Center" TextWrapping="Wrap"/>
+              <Button x:Name="IniQuickSaveButton" Style="{DynamicResource SubtleButton}" Height="26" FontSize="11" Padding="8,0" Margin="0,0,10,0"/>
+              <TextBlock x:Name="IniSelectHint" Foreground="{DynamicResource ThemeMuted}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap"/>
             </DockPanel>
-            <Border x:Name="StyleShareBar" Background="{DynamicResource ThemeSubtle}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="10" Padding="12,9" Margin="0,10,0,0">
+            <Border x:Name="StyleShareBar" Background="{DynamicResource ThemeControl}" BorderBrush="{DynamicResource ThemeHairline}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,12,0,0">
               <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                  <Button x:Name="StyleOutButton" Style="{DynamicResource GhostButton}" Height="30" FontSize="11.5" Padding="12,0" Margin="6,0,0,0"/>
+                  <Button x:Name="StyleOutButton" Style="{DynamicResource SubtleButton}" Height="30" FontSize="11.5" Padding="12,0" Margin="6,0,0,0"/>
                   <Button x:Name="StyleInButton" Style="{DynamicResource GhostButton}" Background="{DynamicResource ThemeAccent}" BorderThickness="0" Foreground="White" Height="30" FontSize="11.5" FontWeight="SemiBold" Padding="12,0" Margin="6,0,0,0"/>
                 </StackPanel>
                 <StackPanel VerticalAlignment="Center">
-                  <TextBlock x:Name="StyleShareTitle" FontWeight="SemiBold" FontSize="11.5" Foreground="{DynamicResource ThemeInk}"/>
-                  <TextBlock x:Name="StyleShareSub" FontSize="10" Foreground="{DynamicResource ThemeMuted}" TextWrapping="Wrap" Margin="0,2,8,0"/>
+                  <TextBlock x:Name="StyleShareTitle" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource ThemeInk}"/>
+                  <TextBlock x:Name="StyleShareSub" FontSize="11" Foreground="{DynamicResource ThemeMuted}" TextWrapping="Wrap" Margin="0,2,8,0"/>
                 </StackPanel>
               </DockPanel>
             </Border>
-            <TextBlock x:Name="IniProfileStatus" Foreground="{DynamicResource ThemeMuted}" FontSize="10.5" TextWrapping="Wrap" Margin="0,5,0,0"/>
+            <TextBlock x:Name="IniProfileStatus" Foreground="{DynamicResource ThemeMuted}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
           </StackPanel>
         </Border>
       </StackPanel>

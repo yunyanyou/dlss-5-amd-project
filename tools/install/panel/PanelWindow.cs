@@ -34,6 +34,13 @@ namespace OptScalerNR.Launcher
         static string _language = "zh";
         static Button _themeToggle, _maxBtn;
 
+        static readonly Geometry SunGlyph = Glyph("M 5.25 8 A 2.75 2.75 0 1 1 10.75 8 A 2.75 2.75 0 1 1 5.25 8 Z M 8 1.5 V 3 M 8 13 V 14.5 M 1.5 8 H 3 M 13 8 H 14.5 M 3.4 3.4 L 4.46 4.46 M 11.54 11.54 L 12.6 12.6 M 3.4 12.6 L 4.46 11.54 M 11.54 4.46 L 12.6 3.4");
+        static readonly Geometry MoonGlyph = Glyph("M 13.25 9.75 A 5.75 5.75 0 1 1 6.25 2.75 A 4.5 4.5 0 0 0 13.25 9.75 Z");
+        static readonly Geometry AutoGlyph = Glyph("M 2.25 8 A 5.75 5.75 0 1 1 13.75 8 A 5.75 5.75 0 1 1 2.25 8 Z M 8 2.25 V 13.75 M 8 5 H 12.9 M 8 8 H 13.75 M 8 11 H 12.9");
+        static readonly Geometry MaximizeGlyph = Glyph("M 1.5 0.5 H 8.5 A 1 1 0 0 1 9.5 1.5 V 8.5 A 1 1 0 0 1 8.5 9.5 H 1.5 A 1 1 0 0 1 0.5 8.5 V 1.5 A 1 1 0 0 1 1.5 0.5 Z");
+        static readonly Geometry RestoreGlyph = Glyph("M 2.5 2.5 H 7.5 A 1 1 0 0 1 8.5 3.5 V 8.5 A 1 1 0 0 1 7.5 9.5 H 1.5 A 1 1 0 0 1 0.5 8.5 V 3.5 A 1 1 0 0 1 1.5 2.5 Z M 2.5 0.5 H 8.5 A 1 1 0 0 1 9.5 1.5 V 7.5");
+        static Geometry Glyph(string data) { var g = Geometry.Parse(data); g.Freeze(); return g; }
+
         // 上游同款双语：L(中文, English)，语言持久化到设置目录。
         static string L(string zh, string en) { return _language == "zh" ? zh : en; }
         static string LanguagePath()
@@ -114,6 +121,8 @@ namespace OptScalerNR.Launcher
             using (var stream = Program.OpenXaml("PanelWindow.xaml"))
                 _window = (Window)XamlReader.Load(stream);
 
+            NativeFrame.Attach(_window, true);
+
             _list = (StackPanel)_window.FindName("LoaderList");
             _heroKicker = (TextBlock)_window.FindName("HeroKicker");
             _heroTitle = (TextBlock)_window.FindName("HeroTitle");
@@ -126,23 +135,27 @@ namespace OptScalerNR.Launcher
             _bottomLed = (System.Windows.Shapes.Ellipse)_window.FindName("BottomLed");
 
             var close = (Button)_window.FindName("CloseBtn");
-            close.Click += (s, e) => _window.Close();
+            if (close != null) close.Click += (s, e) => _window.Close();
             var min = (Button)_window.FindName("MinBtn");
-            min.Click += (s, e) => _window.WindowState = WindowState.Minimized;
+            if (min != null) min.Click += (s, e) => _window.WindowState = WindowState.Minimized;
             _maxBtn = (Button)_window.FindName("MaxBtn");
-            if (_maxBtn != null) _maxBtn.Click += (s, e) =>
-                _window.WindowState = _window.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+            if (_maxBtn != null)
+            {
+                DialogTheme.SetIcon(_maxBtn, _window.WindowState == WindowState.Maximized ? RestoreGlyph : MaximizeGlyph);
+                _maxBtn.Click += (s, e) =>
+                    _window.WindowState = _window.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+            }
             _window.StateChanged += (s, e) =>
             {
                 if (_window.WindowState == WindowState.Maximized)
                 {
                     _window.BorderThickness = new Thickness(7);
-                    if (_maxBtn != null) _maxBtn.Content = "\x25A3";
+                    if (_maxBtn != null) DialogTheme.SetIcon(_maxBtn, RestoreGlyph);
                 }
                 else
                 {
-                    _window.BorderThickness = new Thickness(1);
-                    if (_maxBtn != null) _maxBtn.Content = "\x25A2";
+                    _window.BorderThickness = NativeFrame.NormalBorder;
+                    if (_maxBtn != null) DialogTheme.SetIcon(_maxBtn, MaximizeGlyph);
                 }
             };
             _hardwareText = (TextBlock)_window.FindName("HardwareInfo");
@@ -159,7 +172,7 @@ namespace OptScalerNR.Launcher
                 heroCard.SizeChanged += delegate
                 {
                     heroCard.Clip = new System.Windows.Media.RectangleGeometry(
-                        new Rect(0, 0, heroCard.ActualWidth, heroCard.ActualHeight), 18, 18);
+                        new Rect(0, 0, heroCard.ActualWidth, heroCard.ActualHeight), 10, 10);
                 };
             ((Button)_window.FindName("QuickLogButton")).Click += (s, e) => OpenLog();
             Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnSystemThemeChanged;
@@ -890,17 +903,33 @@ namespace OptScalerNR.Launcher
         }
 
         // ---------------------------------------------------------------- theme
-        // 与启动器一致：顶栏一个 ThemeToggle 按钮在 auto → light → dark 间循环切换。
+        // 与启动器一致：顶栏一个 ThemeToggle 按钮点击弹出主题选择菜单（含 auto/light/dark/classic/midnight）。
         static void InitThemeToggle()
         {
             if (_themeToggle == null) return;
-            _themeToggle.Click += (s, e) => SetTheme(_theme == "auto" ? "light" : _theme == "light" ? "dark" : "auto");
+            _themeToggle.Click += (s, e) =>
+            {
+                var menu = new ContextMenu
+                {
+                    PlacementTarget = _themeToggle,
+                    Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+                    Style = (Style)_window.FindResource("GameContextMenu")
+                };
+                foreach (var id in new[] { "auto", "light", "dark", "classic", "midnight" })
+                {
+                    var item = new MenuItem { Header = ThemeName(id), Tag = id, IsCheckable = true, IsChecked = id == _theme };
+                    item.Click += delegate(object sender, RoutedEventArgs args) { SetTheme((string)((MenuItem)sender).Tag); };
+                    menu.Items.Add(item);
+                }
+                _themeToggle.ContextMenu = menu;
+                menu.IsOpen = true;
+            };
             RefreshThemeToggle();
         }
 
         static void SetTheme(string theme)
         {
-            if (theme != "auto" && theme != "light" && theme != "dark") return;
+            if (theme != "auto" && theme != "light" && theme != "dark" && theme != "classic" && theme != "midnight") return;
             _theme = theme;
             LauncherTheme.Apply(theme);
             RefreshThemeToggle();
@@ -909,13 +938,21 @@ namespace OptScalerNR.Launcher
         static void RefreshThemeToggle()
         {
             if (_themeToggle == null) return;
-            _themeToggle.Content = _theme == "auto" ? "◐" : _theme == "light" ? "☀" : "☾";
-            _themeToggle.ToolTip = L("主题：", "Theme: ") + ThemeName(_theme) + L("（点击切换）", " (click to cycle)");
+            _themeToggle.Content = _theme == "auto" ? "◐" : _theme == "light" || _theme == "classic" ? "☀" : "☾";
+            DialogTheme.SetIcon(_themeToggle, _theme == "auto" ? AutoGlyph : _theme == "light" || _theme == "classic" ? SunGlyph : MoonGlyph);
+            _themeToggle.ToolTip = L("外观：", "Appearance: ") + ThemeName(_theme);
         }
 
         static string ThemeName(string theme)
         {
-            return theme == "light" ? L("浅色", "Light") : theme == "dark" ? L("深色", "Dark") : L("跟随系统", "System (auto)");
+            switch (theme)
+            {
+                case "light": return L("浅色", "Light");
+                case "dark": return L("深色", "Dark");
+                case "classic": return L("经典白", "Classic White");
+                case "midnight": return L("午夜蓝", "Midnight");
+                default: return L("跟随系统", "System (auto)");
+            }
         }
 
         static void OnSystemThemeChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
