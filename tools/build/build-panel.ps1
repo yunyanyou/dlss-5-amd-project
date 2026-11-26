@@ -1,4 +1,4 @@
-# Compile the slim panel (OptiScalerPanel.exe) with the machine's .NET Framework WPF.
+﻿# Compile the slim panel (OptiScalerPanel.exe) with the machine's .NET Framework WPF.
 # It reuses the launcher's theme, share-code and preset code, so the look and the
 # behaviour come from the same sources as the upstream launcher.
 # Output: exports/panel/ (never the repo root).
@@ -22,7 +22,8 @@ foreach ($need in @($csc, (Join-Path $wpf 'PresentationFramework.dll'))) {
     if (-not (Test-Path -LiteralPath $need)) { throw "Missing compiler dependency: $need" }
 }
 
-$exe = Join-Path $OutDir 'OptiScalerPanel.exe'
+$rawExe = Join-Path $OutDir 'OptiScalerPanel.exe'
+$exe = Join-Path $OutDir 'Optiscaler代理切换.exe'
 $obj = Join-Path $OutDir 'obj'
 New-Item -ItemType Directory -Force -Path $obj | Out-Null
 
@@ -58,6 +59,8 @@ $res = @(
     "/resource:`"$(Join-Path $panel 'PanelWindow.xaml')`",OptiScalerPanel.PanelWindow.xaml",
     "/resource:`"$(Join-Path $launcher 'DialogTheme.xaml')`",OptiScalerPanel.DialogTheme.xaml",
     "/resource:`"$(Join-Path $root 'assets/compatibility/proxy-profiles.json')`",OptiScalerPanel.proxy-profiles.json",
+    "/resource:`"$(Join-Path $root 'tools/compat-repair.ps1')`",OptiScalerPanel.compat-repair.ps1",
+    "/resource:`"$(Join-Path $root 'tools/install/xess-compat.ps1')`",OptiScalerPanel.xess-compat.ps1",
     # ProxyRecommendations.ReadSeed() looks the same document up under the launcher's resource
     # name; the panel compiles that class in, so the name has to resolve here too or touching
     # ProxyRecommendations.ProxyNames throws on a null stream.
@@ -71,7 +74,7 @@ $lines = @(
     '/platform:x64',
     '/optimize+',
     '/debug:pdbonly',
-    "/out:`"$exe`""
+    "/out:`"$rawExe`""
 )
 $lines += $refs | ForEach-Object { "/r:`"$_`"" }
 $lines += $res
@@ -80,6 +83,7 @@ Set-Content -LiteralPath $argFile -Value $lines -Encoding ASCII
 
 & $csc "@$argFile"
 if ($LASTEXITCODE -ne 0) { throw "csc failed: $LASTEXITCODE" }
+if (Test-Path -LiteralPath $rawExe) { Move-Item -LiteralPath $rawExe -Destination $exe -Force }
 if (-not (Test-Path -LiteralPath $exe)) { throw 'Panel EXE was not produced' }
 
 Write-Host "PANEL_OK $exe"

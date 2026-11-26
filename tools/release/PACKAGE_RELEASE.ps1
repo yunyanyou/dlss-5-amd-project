@@ -62,7 +62,7 @@ function Find-SevenZip {
 
 function Initialize-ParallelPackageTool {
     if ('OptiScaler.ParallelPackageTool' -as [type]) { return }
-    Add-Type -ReferencedAssemblies @('System.IO.Compression', 'System.IO.Compression.FileSystem') -TypeDefinition @'
+    Add-Type -ReferencedAssemblies @('System.IO.Compression', 'System.IO.Compression.FileSystem', 'System.IO.Compression.ZipFile', 'System.Collections', 'System.Collections.Concurrent', 'System.Text.RegularExpressions', 'System.Threading.Tasks.Parallel', 'System.Security.Cryptography') -TypeDefinition @'
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -307,6 +307,16 @@ Copy-Item -LiteralPath (Join-Path $optiReleaseDir 'OptiScaler.ini') -Destination
 Get-ChildItem -LiteralPath (Join-Path $optiReleaseDir 'OptiScaler') | ForEach-Object {
     Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $stage 'OptiScaler') -Recurse -Force
 }
+# CHS host extras: the Chinese menu font (loaded as font/wqy-microhei.ttc next to the DLL)
+# and its fakenvapi defaults.
+$chsFont = Join-Path $optiReleaseDir 'font'
+if (Test-Path -LiteralPath $chsFont -PathType Container) {
+    Copy-Item -LiteralPath $chsFont (Join-Path $stage 'font') -Recurse -Force
+}
+$chsfakenvapi = Join-Path $optiReleaseDir 'fakenvapi.ini'
+if (Test-Path -LiteralPath $chsfakenvapi -PathType Leaf) {
+    Copy-Item -LiteralPath $chsfakenvapi (Join-Path $stage 'fakenvapi.ini') -Force
+}
 if (Test-Path -LiteralPath (Join-Path $optiReleaseDir 'Licenses') -PathType Container) {
     Get-ChildItem -LiteralPath (Join-Path $optiReleaseDir 'Licenses') -File | Copy-Item -Destination (Join-Path $stage 'Licenses') -Force
 }
@@ -337,6 +347,16 @@ $wanted = [ordered]@{
     'Log|LogToFile'          = 'true'
     'Log|LogLevel'           = '2'
     'Menu|FGShortcutKey'     = '-1'
+    'Menu|AccentColorR'      = '0.50'
+    'Menu|AccentColorG'      = '0.07'
+    'Menu|AccentColorB'      = '0.17'
+    'FrameGen|Enabled'       = 'true'
+    'FrameGen|FGInput'       = 'dlssg'
+    'FrameGen|FGOutput'      = 'xefg'
+    'XeFG|InterpolationCount' = '2'
+    'Sharpness|OverrideSharpness' = 'true'
+    'Sharpness|Sharpness'    = '0.6'
+    'Menu|ShowFps'           = 'false'
 }
 $raw = [IO.File]::ReadAllText($iniPath)
 $newline = if ($raw.Contains("`r`n")) { "`r`n" } else { "`n" }
@@ -388,6 +408,140 @@ Copy-Item -LiteralPath (Join-Path $asiPayload 'ini/dlssnr-amd-optiscaler.ini') -
 Copy-Item -LiteralPath (Join-Path $asiPayload 'ini/dlssnr-amd-optiscaler-renodx.ini') -Destination $stage -Force
 Copy-Item -LiteralPath (Join-Path $asiPayload 'ini/dlssnr-amd-standalone.ini') -Destination $stage -Force
 Copy-Item -LiteralPath (Join-Path $asiPayload 'ini/dlssnr-amd-addon.ini') -Destination $stage -Force
+# Fork default: Chinese NR menu + RenoDX/Layer1/Red-theme preset
+$nrLayer1Tail = @'
+[Layer1]
+Enabled = 1
+Processing = RenoDX
+Placement = before
+NRIntensity = 1.00
+NRStyle = 2
+NRLocalTone = 0.25
+NRLocalStructure = 1.00
+NRSkinStructure = -1.00
+NRAutoMask = 0
+NRSkinIndependent = 1
+NRPassesMode = fast
+NRFastMethod = 0
+NRFastExtrapolationPasses = 3.00
+NRFastExtrapolationHaloLimit = 0
+NRFastExtrapolationFine = 0.00
+NRFastFeedbackPasses = 3.00
+NRFastFeedbackHaloLimit = 0
+NRFastFeedbackFine = 1.00
+NRFastHybridPasses = 3.00
+NRFastHybridHaloLimit = 0
+NRFastHybridFine = 1.00
+NRFastEditStrength = 2.00
+NRFastInterleavedPasses = 3
+NRFastInterleavedPreset = 1
+NRPasses = 1
+NRUnlockPasses = 0
+NRChainedHistory = 1
+NRNoiseEveryFrame = 1
+NRPass2Transfer = 1.00
+NRPass2Color = 1.00
+NRPass2Intensity = 1.00
+NRPass2FollowPass1 = 1
+NRPass2Style = 0
+NRPass2LocalTone = 1.00
+NRPass2Structure = 1.00
+NRPass2Skin = -1.00
+NRPass2AutoMask = 0
+NRPass3Transfer = 1.00
+NRPass3Color = 1.00
+NRPass3Intensity = 1.00
+NRPass3FollowPass1 = 1
+NRPass3Style = 0
+NRPass3LocalTone = 1.00
+NRPass3Structure = 1.00
+NRPass3Skin = -1.00
+NRPass3AutoMask = 0
+NRPass4Transfer = 1.00
+NRPass4Color = 1.00
+NRPass4Intensity = 1.00
+NRPass4FollowPass1 = 1
+NRPass4Style = 0
+NRPass4LocalTone = 1.00
+NRPass4Structure = 1.00
+NRPass4Skin = -1.00
+NRPass4AutoMask = 0
+NRColorStrength = 1.00
+NRTransferStrength = 1.00
+NRChromaClamp = 1.00
+NRTransferMode = 0
+NRStyleHighlightGuard = 0.00
+NRDetailStability = 0
+NRResolutionScale = 1.00
+NRFollowInputRes = 0
+NRLookUpsample = 0
+NRLookMode = 1
+NRLookStrength = 1.00
+NRLookBrighten = 1.00
+NRLookDarken = 1.00
+NRLookColour = 0.25
+NRLookHue = 1.00
+NRLookShadows = 1.00
+NRLookMidtones = 1.00
+NRLookHighlights = 0.75
+NRLookMaxBrighten = 0.00
+NRLookMaxDarken = 0.00
+NRLookMaxColour = 0.00
+NRLookTone = 1.00
+NRLookDetail = 1.00
+NRLookDetailRadius = 1.00
+NRLookHalo = 0.00
+NRLookHaloBrightSide = 0.00
+NRLookStabilize = 0
+NRLookStabilizeMs = 60
+NRLookStabilizeDetail = 0
+NRSdrBlackRestore = 0
+NRDisplayPedestal = 0
+NRCodecMode = 2
+NRNeuralFloorGuard = 1
+NRSourceEncoding = 0
+NRLinearUnitNits = 0.0
+NRProxyAnchor = 4.00
+NRPaperWhiteScale = 2.5375
+NRDiffuseWhiteNits = 203.0
+NRPQCalibration = 1.000
+NRFeedMode = 0
+NRPresentEncoding = 0
+NRPresentWhiteNits = 0.0
+NRPresentWhiteSource = 0
+NRNormGovernor = 2
+NRNormCutAware = 1
+NRNormAttackStops = 4.00
+NRNormReleaseStops = 0.50
+NRNormSlewStops = 0.020
+NRPresentGuides = 0
+NRDepthMode = 0
+NRMVecScaleX = 1.000
+NRMVecScaleY = 1.000
+NRPresentFrames = 0
+NRPresentFgSource = 0
+'@
+foreach ($nrIniName in @('dlssnr-amd-optiscaler.ini', 'dlssnr-amd-optiscaler-renodx.ini', 'dlssnr-amd-standalone.ini', 'dlssnr-amd-addon.ini')) {
+    $nrIniPath = Join-Path $stage $nrIniName
+    if (Test-Path -LiteralPath $nrIniPath -PathType Leaf) {
+        $nrRaw = [IO.File]::ReadAllText($nrIniPath)
+        if ($nrRaw -match '(?m)^\s*;?\s*Language\s*=') {
+            $nrRaw = [regex]::Replace($nrRaw, '(?m)^(\s*);?\s*Language\s*=.*$', '$1Language = zh-CN', 1)
+        }
+        $nrRaw = [regex]::Replace($nrRaw, '(?ms)(\[RenoDX\][^\[]*?\bEnabled\s*=\s*)0', '${1}1')
+        if ($nrRaw -match '(?m)^\[NRControl\]') {
+            if ($nrRaw -notmatch '(?ms)\[NRControl\][^\[]*?\bTheme\s*=') {
+                $nrRaw = [regex]::Replace($nrRaw, '(?m)^(\[NRControl\])', "`$1`r`nTheme = 4", 1)
+            }
+        } else {
+            $nrRaw = $nrRaw.TrimEnd() + "`r`n`r`n[NRControl]`r`nTheme = 4`r`n"
+        }
+        if ($nrRaw -notmatch '(?m)^\[Layer1\]') {
+            $nrRaw = $nrRaw.TrimEnd() + "`r`n`r`n" + $nrLayer1Tail.TrimStart() + "`r`n"
+        }
+        [IO.File]::WriteAllText($nrIniPath, $nrRaw, [Text.UTF8Encoding]::new($false))
+    }
+}
 foreach ($routeDirName in @('standalone', 'reshade', 'dxvk', 'vulkan')) {
     $routeSrc = Join-Path $asiPayload $routeDirName
     if (Test-Path -LiteralPath $routeSrc -PathType Container) {
@@ -463,6 +617,11 @@ if ($openRrIniSrc) {
     } else {
         $rrRaw = $rrRaw.Replace('[OpenRR]', "[OpenRR]`r`nLanguage = zh-CN", 1)
     }
+    if ($rrRaw -match '(?m)^\s*;?\s*Theme\s*=') {
+        $rrRaw = [regex]::Replace($rrRaw, '(?m)^(\s*);?\s*Theme\s*=.*$', '$1Theme = 4', 1)
+    } else {
+        $rrRaw = $rrRaw.Replace('[OpenRR]', "[OpenRR]`r`nTheme = 4", 1)
+    }
     [IO.File]::WriteAllText($rrIni, $rrRaw, [Text.UTF8Encoding]::new($false))
 }
 $openRrAssetsDst = Join-Path $stage 'openrr-amd'
@@ -500,6 +659,11 @@ $installShContent = [IO.File]::ReadAllText($installShSrc, [Text.Encoding]::UTF8)
 [IO.File]::WriteAllText((Join-Path $stage 'install.sh'), $installShContent, [Text.UTF8Encoding]::new($false))
 Copy-Item -LiteralPath (Join-Path $root 'assets/compatibility/proxy-profiles.json') -Destination $stage -Force
 Copy-Item -LiteralPath (Join-Path $root 'assets/compatibility/README.md') -Destination (Join-Path $stage 'Licenses/OptiScaler-wiki-profiles.md') -Force
+# Proxy-switch & XeSS repair panel: standalone exe placed beside the game dir (no .bat needed).
+& (Join-Path $root 'tools/build/build-panel.ps1') -OutDir (Join-Path $root 'exports/panel')
+$panelExe = Join-Path $root 'exports/panel/Optiscaler代理切换.exe'
+if (-not (Test-Path -LiteralPath $panelExe -PathType Leaf)) { throw 'Panel EXE was not produced' }
+Copy-Item -LiteralPath $panelExe -Destination (Join-Path $stage 'Optiscaler代理切换.exe') -Force
 Copy-Item -LiteralPath (Join-Path $root 'LICENSE'), (Join-Path $root 'NOTICE') -Destination $stage -Force
 foreach ($doc in @('README.md', 'README.en.md', 'README.es.md')) {
     $p = Join-Path $root $doc
@@ -562,7 +726,7 @@ $expectedEntries['SHA256SUMS.txt'] = Get-Sha256 (Join-Path $stage 'SHA256SUMS.tx
 
 New-Item -ItemType Directory -Force -Path (Join-Path $root $OutDir) | Out-Null
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
-$requiredZipEntries = [string[]]@('OptiScaler.dll', 'OptiScaler.ini', 'Setup.ps1', 'install.sh', 'OptiScalerNRLauncher.exe', 'launcher-worker.ps1', 'proxy-probe.ps1', 'library-scan.ps1', 'install-capabilities.ps1', 'xess-compat.ps1', 'proxy-profiles.json', 'OptiScaler/plugins/dlssnr-amd.asi', 'OptiScaler/plugins/openrr-amd.asi', 'OptiScaler/plugins/openrr-ngx-host.dll', 'rtx-remix-mc/remixbridge.dll', 'Licenses/OptiScaler_LICENSE.txt', 'Licenses/OptiScaler_SOURCE.txt', 'Licenses/OptiPatcher_SOURCE.txt', 'Licenses/OpenRR_LICENSE.txt', 'Licenses/OpenRR_THIRD_PARTY.md', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_LICENSE.txt', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_NOTICE.txt', 'Licenses/NVIDIA-rtx-remix-minecraft-Apache-2.0.txt', 'openrr-amd/aco/gfx1201/openrr-d3d12-v1/manifest.msgpack', 'openrr-amd/aco/gfx1200/openrr-d3d12-v1/manifest.msgpack', 'openrr-amd/lang/zh-CN.txt', 'openrr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf', 'dlssnr-amd/nr_present_probe.exe', 'dlssnr-amd/aco/d3d12_outer.nra', 'dlssnr-amd/aco/rdna3/d3d12_outer.nra', 'dlssnr-amd/lang/zh-CN.txt', 'dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf', 'model-tools/dlssnr_extract_model.exe', 'experimental/dlssnr-small-experimental.delta', 'optimized/dlssnr-optimized.delta', 'dlssnr-amd-optiscaler.ini', 'dlssnr-amd-optiscaler-renodx.ini', 'dlssnr-amd-standalone.ini', 'dlssnr-amd-addon.ini', 'standalone/dxgi.dll', 'standalone/vk-override/implicit_layer/dlssnr_standalone.json', 'reshade/ReShade64.dll', 'reshade/dlssnr_amd.addon64', 'reshade/ReShade.ini', 'reshade/ReShadePreset.ini', 'reshade/ReShadePreset-d3d9.ini', 'reshade/vk-override/implicit_layer/ReShade64.json', 'reshade/reshade-shaders/Shaders/DLSS5_Feed.fx', 'dxvk/d3d9.dll', 'dxvk/dxgi.dll', 'vulkan/vulkan-1.dll', 'mochizuki-owned.txt')
+$requiredZipEntries = [string[]]@('OptiScaler.dll', 'OptiScaler.ini', 'font/wqy-microhei.ttc', 'Setup.ps1', 'install.sh', 'OptiScalerNRLauncher.exe', 'Optiscaler代理切换.exe', 'launcher-worker.ps1', 'proxy-probe.ps1', 'library-scan.ps1', 'install-capabilities.ps1', 'xess-compat.ps1', 'proxy-profiles.json', 'OptiScaler/plugins/dlssnr-amd.asi', 'OptiScaler/plugins/openrr-amd.asi', 'OptiScaler/plugins/openrr-ngx-host.dll', 'rtx-remix-mc/remixbridge.dll', 'Licenses/OptiScaler_LICENSE.txt', 'Licenses/OptiScaler_SOURCE.txt', 'Licenses/OptiPatcher_SOURCE.txt', 'Licenses/OpenRR_LICENSE.txt', 'Licenses/OpenRR_THIRD_PARTY.md', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_LICENSE.txt', 'Licenses/RTX-Remix-Minecraft-AMD-Patch_NOTICE.txt', 'Licenses/NVIDIA-rtx-remix-minecraft-Apache-2.0.txt', 'openrr-amd/aco/gfx1201/openrr-d3d12-v1/manifest.msgpack', 'openrr-amd/aco/gfx1200/openrr-d3d12-v1/manifest.msgpack', 'openrr-amd/lang/zh-CN.txt', 'openrr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf', 'dlssnr-amd/nr_present_probe.exe', 'dlssnr-amd/aco/d3d12_outer.nra', 'dlssnr-amd/aco/rdna3/d3d12_outer.nra', 'dlssnr-amd/lang/zh-CN.txt', 'dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf', 'model-tools/dlssnr_extract_model.exe', 'experimental/dlssnr-small-experimental.delta', 'optimized/dlssnr-optimized.delta', 'dlssnr-amd-optiscaler.ini', 'dlssnr-amd-optiscaler-renodx.ini', 'dlssnr-amd-standalone.ini', 'dlssnr-amd-addon.ini', 'standalone/dxgi.dll', 'standalone/vk-override/implicit_layer/dlssnr_standalone.json', 'reshade/ReShade64.dll', 'reshade/dlssnr_amd.addon64', 'reshade/ReShade.ini', 'reshade/ReShadePreset.ini', 'reshade/ReShadePreset-d3d9.ini', 'reshade/vk-override/implicit_layer/ReShade64.json', 'reshade/reshade-shaders/Shaders/DLSS5_Feed.fx', 'dxvk/d3d9.dll', 'dxvk/dxgi.dll', 'vulkan/vulkan-1.dll', 'mochizuki-owned.txt')
 try {
     $sevenZip = Find-SevenZip
     if ($sevenZip) {

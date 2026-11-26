@@ -1177,12 +1177,36 @@ namespace OptScalerNR.Launcher
             catch { return ""; }
         }
 
+        static string ResolveCompatRepairScript()
+        {
+            var localRepair = System.IO.Path.Combine(AppBase, "compat-repair.ps1");
+            var localXess = System.IO.Path.Combine(AppBase, "xess-compat.ps1");
+            if (File.Exists(localRepair) && File.Exists(localXess))
+                return localRepair;
+            try
+            {
+                var cacheDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "OptiScalerPanel", "compat");
+                Directory.CreateDirectory(cacheDir);
+                var asm = typeof(PanelWindow).Assembly;
+                foreach (var name in new[] { "compat-repair.ps1", "xess-compat.ps1" })
+                {
+                    var dst = System.IO.Path.Combine(cacheDir, name);
+                    using (var s = asm.GetManifestResourceStream("OptiScalerPanel." + name))
+                    {
+                        if (s == null) return null;
+                        using (var fs = File.Create(dst)) s.CopyTo(fs);
+                    }
+                }
+                return System.IO.Path.Combine(cacheDir, "compat-repair.ps1");
+            }
+            catch { return null; }
+        }
+
         static CompatReport CheckCompat(string gameDir)
         {
             var report = new CompatReport();
             var packageDir = System.IO.Path.Combine(AppBase, "OptiScaler");
-            report.ScriptReady = File.Exists(System.IO.Path.Combine(AppBase, "compat-repair.ps1"))
-                && File.Exists(System.IO.Path.Combine(AppBase, "xess-compat.ps1"));
+            report.ScriptReady = !string.IsNullOrEmpty(ResolveCompatRepairScript());
             foreach (var definition in CompatGroups)
             {
                 var group = new CompatGroupState { Id = definition[0], Label = definition[1], Ready = true };
@@ -1459,9 +1483,9 @@ namespace OptScalerNR.Launcher
 
         static void RunCompatScript(string action, string groupsCsv, Action<bool, string> done)
         {
-            var script = System.IO.Path.Combine(AppBase, "compat-repair.ps1");
+            var script = ResolveCompatRepairScript();
             if (_heroProgress != null) _heroProgress.IsIndeterminate = true;
-            if (!File.Exists(script))
+            if (string.IsNullOrEmpty(script) || !File.Exists(script))
             {
                 if (_heroProgress != null) _heroProgress.IsIndeterminate = false;
                 done(false, L("目录里没有 compat-repair.ps1，无法执行。", "compat-repair.ps1 is missing; cannot run."));
@@ -2514,7 +2538,8 @@ namespace OptScalerNR.Launcher
             }
             try
             {
-                using (var stream = typeof(PanelWindow).Assembly.GetManifestResourceStream("OptiScalerPanel.proxy-profiles.json"))
+                using (var stream = typeof(PanelWindow).Assembly.GetManifestResourceStream("OptiScalerNR.Launcher.proxy-profiles.json")
+                    ?? typeof(PanelWindow).Assembly.GetManifestResourceStream("OptiScalerPanel.proxy-profiles.json"))
                 using (var reader = new StreamReader(stream))
                     return JsonUtil.Read<PanelProxyDoc>(reader.ReadToEnd());
             }

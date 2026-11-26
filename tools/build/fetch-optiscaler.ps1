@@ -7,7 +7,8 @@
 param(
     [string]$OptiArchive = $env:NR_OPTI_ARCHIVE,
     [string]$OptiDir = $env:NR_OPTI_DIR,
-    [string]$CacheRoot = ''
+    [string]$CacheRoot = '',
+    [string]$UpstreamDir = ''
 )
 $ErrorActionPreference = 'Stop'
 
