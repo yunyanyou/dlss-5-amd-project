@@ -2531,19 +2531,45 @@ namespace OptScalerNR.Launcher
         // also embedded under OptScalerNR.Launcher.proxy-profiles.json for ProxyRecommendations.
         static PanelProxyDoc LoadProfileCatalog()
         {
+            PanelProxyDoc doc = null;
             var text = Fetch(ProfileCatalogUrl, 5000);
             if (!string.IsNullOrEmpty(text))
             {
-                try { return JsonUtil.Read<PanelProxyDoc>(text); } catch { }
+                try { doc = JsonUtil.Read<PanelProxyDoc>(text); } catch { }
+            }
+            if (doc == null)
+            {
+                try
+                {
+                    using (var stream = typeof(PanelWindow).Assembly.GetManifestResourceStream("OptiScalerNR.Launcher.proxy-profiles.json")
+                        ?? typeof(PanelWindow).Assembly.GetManifestResourceStream("OptiScalerPanel.proxy-profiles.json"))
+                    using (var reader = new StreamReader(stream))
+                        doc = JsonUtil.Read<PanelProxyDoc>(reader.ReadToEnd());
+                }
+                catch { }
             }
             try
             {
-                using (var stream = typeof(PanelWindow).Assembly.GetManifestResourceStream("OptiScalerNR.Launcher.proxy-profiles.json")
-                    ?? typeof(PanelWindow).Assembly.GetManifestResourceStream("OptiScalerPanel.proxy-profiles.json"))
-                using (var reader = new StreamReader(stream))
-                    return JsonUtil.Read<PanelProxyDoc>(reader.ReadToEnd());
+                using (var ovStream = typeof(PanelWindow).Assembly.GetManifestResourceStream("OptiScalerNR.Launcher.launcher-overrides.json"))
+                {
+                    if (ovStream != null)
+                    {
+                        using (var reader = new StreamReader(ovStream))
+                        {
+                            var ovDoc = JsonUtil.Read<PanelProxyDoc>(reader.ReadToEnd());
+                            if (ovDoc != null && ovDoc.Profiles != null && ovDoc.Profiles.Length > 0)
+                            {
+                                if (doc == null) return ovDoc;
+                                var merged = new List<PanelProxyProfile>(ovDoc.Profiles);
+                                if (doc.Profiles != null) merged.AddRange(doc.Profiles);
+                                doc.Profiles = merged.ToArray();
+                            }
+                        }
+                    }
+                }
             }
-            catch { return null; }
+            catch { }
+            return doc;
         }
 
         // Profiles identify a game by (case-insensitive) folder-name segment containment, the

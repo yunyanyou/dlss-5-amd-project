@@ -59,6 +59,7 @@ $res = @(
     "/resource:`"$(Join-Path $panel 'PanelWindow.xaml')`",OptiScalerPanel.PanelWindow.xaml",
     "/resource:`"$(Join-Path $launcher 'DialogTheme.xaml')`",OptiScalerPanel.DialogTheme.xaml",
     "/resource:`"$(Join-Path $root 'assets/compatibility/proxy-profiles.json')`",OptiScalerPanel.proxy-profiles.json",
+    "/resource:`"$(Join-Path $root 'assets/compatibility/launcher-overrides.json')`",OptiScalerNR.Launcher.launcher-overrides.json",
     "/resource:`"$(Join-Path $root 'tools/compat-repair.ps1')`",OptiScalerPanel.compat-repair.ps1",
     "/resource:`"$(Join-Path $root 'tools/install/xess-compat.ps1')`",OptiScalerPanel.xess-compat.ps1",
     # ProxyRecommendations.ReadSeed() looks the same document up under the launcher's resource
