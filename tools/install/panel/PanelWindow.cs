@@ -242,8 +242,20 @@ namespace OptScalerNR.Launcher
                     try
                     {
                         var scan = FolderGameScanner.ScanAsync(dir, System.Threading.CancellationToken.None, null).Result;
+                        int bestScore = int.MaxValue;
                         foreach (var candidate in scan.Candidates)
-                            if (!candidate.Auxiliary && (best == null || candidate.Rank < best.Rank)) best = candidate;
+                        {
+                            if (candidate.Auxiliary || IsPanelIgnoredExe(candidate.RelativePath)) continue;
+                            int score = candidate.Rank;
+                            // Prefer EXEs directly in the opened folder over deep subfolders
+                            if (candidate.RelativePath.IndexOf('\\') < 0 && candidate.RelativePath.IndexOf('/') < 0)
+                                score -= 30;
+                            if (best == null || score < bestScore)
+                            {
+                                best = candidate;
+                                bestScore = score;
+                            }
+                        }
                     }
                     catch { }
                     _gameExeCache = best == null ? null : new FileInfo(best.Path);
@@ -2478,6 +2490,20 @@ namespace OptScalerNR.Launcher
         }
 
         // ---------------------------------------------------------------- helpers
+        static bool IsPanelIgnoredExe(string relPath)
+        {
+            if (string.IsNullOrEmpty(relPath)) return true;
+            var lowerRel = relPath.Replace('/', '\\').ToLowerInvariant();
+            foreach (var badDir in new[] { "dlssnr-amd\\", "openrr-amd\\", "optiscaler\\", "anticheatexpert\\", "model-tools\\", "reshade\\", "standalone\\", "dxvk\\", "vulkan\\", "rtx-remix-mc\\" })
+                if (lowerRel.StartsWith(badDir, StringComparison.Ordinal) || lowerRel.IndexOf("\\" + badDir, StringComparison.Ordinal) >= 0)
+                    return true;
+            var fileName = Path.GetFileNameWithoutExtension(lowerRel);
+            foreach (var badName in new[] { "optiscaler", "nr_present_probe", "dlssnr", "ace-", "unitycrash", "crashhandler", "crashreport", "unins" })
+                if (fileName.IndexOf(badName, StringComparison.Ordinal) >= 0)
+                    return true;
+            return false;
+        }
+
         // EXE 识别走上游 FolderGameScanner（PE 导入表 + 目录优先级递归扫描），后台填充缓存。
         static FileInfo GameExe()
         {
