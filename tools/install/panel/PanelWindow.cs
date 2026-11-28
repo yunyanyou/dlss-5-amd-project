@@ -249,7 +249,7 @@ namespace OptScalerNR.Launcher
                             int score = candidate.Rank;
                             // Prefer EXEs directly in the opened folder over deep subfolders
                             if (candidate.RelativePath.IndexOf('\\') < 0 && candidate.RelativePath.IndexOf('/') < 0)
-                                score -= 30;
+                                score -= 60;
                             if (best == null || score < bestScore)
                             {
                                 best = candidate;
@@ -2498,7 +2498,7 @@ namespace OptScalerNR.Launcher
                 if (lowerRel.StartsWith(badDir, StringComparison.Ordinal) || lowerRel.IndexOf("\\" + badDir, StringComparison.Ordinal) >= 0)
                     return true;
             var fileName = Path.GetFileNameWithoutExtension(lowerRel);
-            foreach (var badName in new[] { "optiscaler", "nr_present_probe", "dlssnr", "ace-", "unitycrash", "crashhandler", "crashreport", "unins" })
+            foreach (var badName in new[] { "optiscaler", "nr_present_probe", "dlssnr", "ace-", "unitycrash", "crashhandler", "crashreport", "unins", "cefview", "cef", "webhelper", "crashpad" })
                 if (fileName.IndexOf(badName, StringComparison.Ordinal) >= 0)
                     return true;
             return false;
