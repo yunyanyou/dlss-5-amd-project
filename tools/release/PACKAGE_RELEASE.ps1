@@ -350,6 +350,7 @@ $wanted = [ordered]@{
     'Log|LogToFile'          = 'true'
     'Log|LogLevel'           = '2'
     'Menu|FGShortcutKey'     = '-1'
+    'Menu|TTFFontPath'       = 'font\wqy-microhei.ttc'
     'Menu|AccentColorR'      = '0.50'
     'Menu|AccentColorG'      = '0.07'
     'Menu|AccentColorB'      = '0.17'
