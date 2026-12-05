@@ -692,7 +692,22 @@ if ((Test-Path -LiteralPath $sharedCjkFont -PathType Leaf) -and (Test-Path -Lite
 Get-ChildItem -LiteralPath (Join-Path $openSrPayload 'Licenses') -File | Copy-Item -Destination (Join-Path $stage 'Licenses') -Force
 
 # 7d. Stage ASI 4: CameraFilters.asi + licenses
-Copy-Item -LiteralPath $cameraFiltersAsiSrc -Destination (Join-Path $optiPluginDst 'CameraFilters.asi') -Force
+$cameraFiltersAsiDst = Join-Path $optiPluginDst 'CameraFilters.asi'
+Copy-Item -LiteralPath $cameraFiltersAsiSrc -Destination $cameraFiltersAsiDst -Force
+# Allow relative [Menu] TTFFontPath (e.g. font\wqy-microhei.ttc) when game CWD differs from OptiScaler.ini dir
+$cfBytes = [IO.File]::ReadAllBytes($cameraFiltersAsiDst)
+$cfSigOff = 0x1a272
+if ($cfBytes.Length -gt ($cfSigOff + 13) -and
+    $cfBytes[$cfSigOff] -eq 0xff -and $cfBytes[$cfSigOff + 1] -eq 0x15 -and
+    $cfBytes[$cfSigOff + 6] -eq 0x83 -and $cfBytes[$cfSigOff + 7] -eq 0xc0 -and $cfBytes[$cfSigOff + 8] -eq 0x01 -and
+    $cfBytes[$cfSigOff + 9] -eq 0x40 -and $cfBytes[$cfSigOff + 10] -eq 0x0f -and $cfBytes[$cfSigOff + 11] -eq 0x95 -and $cfBytes[$cfSigOff + 12] -eq 0xc6) {
+    $cfBytes[$cfSigOff + 9]  = 0x40
+    $cfBytes[$cfSigOff + 10] = 0xb6
+    $cfBytes[$cfSigOff + 11] = 0x01
+    $cfBytes[$cfSigOff + 12] = 0x90
+    [IO.File]::WriteAllBytes($cameraFiltersAsiDst, $cfBytes)
+    Write-Host 'Patched CameraFilters.asi OptiFontReady() to accept relative TTFFontPath.' -ForegroundColor Green
+}
 Get-ChildItem -LiteralPath (Join-Path $cameraFiltersPayload 'Licenses') -File | Copy-Item -Destination (Join-Path $stage 'Licenses') -Force
 
 # 8. Build & stage Launcher + Installer scripts
