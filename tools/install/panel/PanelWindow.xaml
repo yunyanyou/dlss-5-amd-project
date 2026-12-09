@@ -528,10 +528,11 @@
                   <TextBlock x:Name="HkNrLabel" Text="DLSSNR 面板" Foreground="{DynamicResource ThemeMuted}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
                   <Button x:Name="HkNrBtn" Content="End" Style="{DynamicResource SubtleButton}" Height="24" MinWidth="52" FontSize="11.5" Padding="8,0" FontWeight="SemiBold" ToolTip="点击后按任意键修改（Esc 取消）"/>
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
                   <TextBlock x:Name="HkNrTogLabel" Text="NR 开关" Foreground="{DynamicResource ThemeMuted}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
                   <Button x:Name="HkNrTogBtn" Content="F6" Style="{DynamicResource SubtleButton}" Height="24" MinWidth="44" FontSize="11.5" Padding="8,0" FontWeight="SemiBold" ToolTip="点击后按任意键修改（Esc 取消）"/>
                 </StackPanel>
+                <Button x:Name="HkResetBtn" Content="恢复默认" Style="{DynamicResource SubtleButton}" Height="24" FontSize="11" Padding="8,0" Foreground="{DynamicResource ThemeMuted}"/>
               </WrapPanel>
             </DockPanel>
             <WrapPanel x:Name="LoaderList" Orientation="Horizontal"/>

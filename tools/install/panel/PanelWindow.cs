@@ -74,7 +74,7 @@ namespace OptScalerNR.Launcher
         // ---- 兼容修复：检查结果缓存 + 控件 ----
         static TextBlock _compatSummary, _compatStatus, _unlockerStatus, _optiStatusText;
         static Button _compatRepairBtn, _compatRestoreBtn, _compatHelpBtn, _optiButton, _logButton, _packLogBtn, _unlockerImportBtn, _openPluginsBtn;
-        static Button _hkOptiBtn, _hkNrBtn, _hkNrTogBtn;
+        static Button _hkOptiBtn, _hkNrBtn, _hkNrTogBtn, _hkResetBtn;
         static string _capturingHotkey;
         static CompatReport _compatReport;
 
@@ -201,6 +201,7 @@ namespace OptScalerNR.Launcher
             _hkOptiBtn = (Button)_window.FindName("HkOptiBtn");
             _hkNrBtn = (Button)_window.FindName("HkNrBtn");
             _hkNrTogBtn = (Button)_window.FindName("HkNrTogBtn");
+            _hkResetBtn = (Button)_window.FindName("HkResetBtn");
             if (_optiButton != null) _optiButton.Click += (s, e) => OnOptiButton();
             if (_logButton != null) _logButton.Click += (s, e) => OpenLog();
             if (_packLogBtn != null) _packLogBtn.Click += (s, e) => PackLogsZip();
@@ -209,6 +210,7 @@ namespace OptScalerNR.Launcher
             if (_hkOptiBtn != null) _hkOptiBtn.Click += (s, e) => BeginHotkeyCapture("opti");
             if (_hkNrBtn != null) _hkNrBtn.Click += (s, e) => BeginHotkeyCapture("nr");
             if (_hkNrTogBtn != null) _hkNrTogBtn.Click += (s, e) => BeginHotkeyCapture("nrtog");
+            if (_hkResetBtn != null) _hkResetBtn.Click += (s, e) => ResetHotkeys();
             _window.PreviewKeyDown += OnWindowPreviewKeyDown;
             _compatSummary = (TextBlock)_window.FindName("CompatSummary");
             _compatStatus = (TextBlock)_window.FindName("CompatStatus");
@@ -380,16 +382,9 @@ namespace OptScalerNR.Launcher
             AddHeroFact(L("程序", "exe"), exe != null ? exe.Name
                 : scanned ? L("未找到（可拖入 EXE 指定）", "not found (drop the EXE here)")
                 : L("正在扫描…", "scanning…"), 0);
-            if (advice == null)
-            {
-                AddHeroFact("Wiki", L("正在获取 Wiki 与支持列表…", "fetching wiki data…"), 1);
-            }
-            else
-            {
-                AddHeroFact("Wiki", WikiFact(advice), 1);
-                AddHeroFact(L("OptiPatcher支持", "OptiPatcher"), OptiFact(advice), 2);
-            }
+            AddPluginsFact();
             AddNrLayerFact();
+            UpdateOptiButton();
             // 刷新时保留当前背景图：LocalArtwork 有缓存，同目录刷新返回同一实例不会重绘；
             // 清空再加载会闪。换目录时由新结果（或 null）自然替换。
 
@@ -477,6 +472,28 @@ namespace OptScalerNR.Launcher
                 catch { }
             }
             return "";
+        }
+
+        static void AddPluginsFact()
+        {
+            var found = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var folders = new List<string> { ResolvePluginsFolder(), Path.Combine(_dir, "OptiScaler", "plugins"), Path.Combine(_dir, "plugins") };
+            foreach (var folder in folders)
+            {
+                try
+                {
+                    if (!Directory.Exists(folder)) continue;
+                    foreach (var file in Directory.GetFiles(folder, "*.asi"))
+                    {
+                        var stem = Path.GetFileNameWithoutExtension(file);
+                        if (stem.Equals("dlssnr-amd", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (seen.Add(stem)) found.Add(stem);
+                    }
+                }
+                catch { }
+            }
+            AddHeroFact(L("插件", "Plugins"), found.Count > 0 ? string.Join(" · ", found) : L("无额外插件", "none"), found.Count > 0 ? 1 : 2);
         }
 
         static void AddNrLayerFact()
@@ -1011,6 +1028,7 @@ namespace OptScalerNR.Launcher
             if (_hkOptiBtn != null) _hkOptiBtn.ToolTip = hkTip;
             if (_hkNrBtn != null) _hkNrBtn.ToolTip = hkTip;
             if (_hkNrTogBtn != null) _hkNrTogBtn.ToolTip = hkTip;
+            if (_hkResetBtn != null) _hkResetBtn.Content = L("恢复默认", "Reset");
             RefreshHotkeyButtons();
             SetText("DiagnosticsHeading", L("插件、兼容与日志", "Plugins, Compat & Logs"));
             SetText("UnlockerHeading", L("XeFG 解锁插件", "XeFG Unlocker"));
@@ -1129,7 +1147,9 @@ namespace OptScalerNR.Launcher
             }
             if (_optiStatusText != null)
             {
-                _optiStatusText.Text = installed ? L("已安装", "Installed") : L("未安装", "Not installed");
+                var advice = AdviceCached();
+                var wiki = advice != null ? OptiFact(advice) : L("正在查询 Wiki…", "checking wiki…");
+                _optiStatusText.Text = (installed ? L("已安装", "Installed") : L("未安装", "Not installed")) + " · " + wiki;
                 _optiStatusText.Foreground = LauncherTheme.Brush(installed ? "ThemeSuccess" : "ThemeMuted");
             }
         }
@@ -1346,6 +1366,25 @@ namespace OptScalerNR.Launcher
         static void BeginHotkeyCapture(string target)
         {
             _capturingHotkey = (_capturingHotkey == target) ? null : target;
+            RefreshHotkeyButtons();
+        }
+
+        static void ResetHotkeys()
+        {
+            _capturingHotkey = null;
+            try
+            {
+                var optiIni = System.IO.Path.Combine(_dir, "OptiScaler.ini");
+                if (File.Exists(optiIni)) SetIniKey(optiIni, "Menu", "ShortcutKey", "auto");
+                var nrIni = System.IO.Path.Combine(_dir, "dlssnr-amd.ini");
+                if (File.Exists(nrIni))
+                {
+                    SetIniKey(nrIni, "NRControl", "MenuKey", "End");
+                    SetIniKey(nrIni, "RenoDX", "NRToggleKey", "F6");
+                }
+                CompatNote(L("已恢复默认快捷键（Insert / End / F6）。", "Hotkeys reset to defaults (Insert / End / F6)."));
+            }
+            catch (Exception ex) { CompatNote(L("恢复失败：", "Reset failed: ") + ex.Message); }
             RefreshHotkeyButtons();
         }
 
