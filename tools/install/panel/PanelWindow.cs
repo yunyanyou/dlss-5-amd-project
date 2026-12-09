@@ -442,15 +442,22 @@ namespace OptScalerNR.Launcher
         static void AddNrLayerFact()
         {
             var asiIni = Path.Combine(_dir, "dlssnr-amd.ini");
-            if (!File.Exists(asiIni)) return;
-            bool risky;
-            AddHeroFact(L("NR 层", "NR layer"), NrLayerState(asiIni, out risky), risky ? 3 : 1);
+            if (File.Exists(asiIni))
+                AddHeroFact(L("NR 层", "NR layer"), NrLayerState(asiIni), 1);
+
+            var unlockers = FindFrameGenUnlockers();
+            AddHeroFact(
+                L("帧生成解锁", "FG Unlocker"),
+                unlockers.Count > 0 ? string.Join(", ", unlockers) : L("未检测到", "Not detected"),
+                unlockers.Count > 0 ? 1 : 2);
         }
 
         // The XeSS frame-generation unlocker, by any of the names it ships under. The loader looks in
         // [Plugins] Path (relative to the game directory) and falls back to OptiScaler\plugins.
-        static bool FrameGenUnlockerPresent()
+        static List<string> FindFrameGenUnlockers()
         {
+            var found = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var folders = new List<string> { Path.Combine(_dir, "OptiScaler", "plugins"), Path.Combine(_dir, "plugins") };
             var configured = IniValue(Path.Combine(_dir, "OptiScaler.ini"), "Plugins", "Path").Trim().Trim('"');
             if (configured.Length > 0 && !configured.Equals("auto", StringComparison.OrdinalIgnoreCase))
@@ -465,14 +472,15 @@ namespace OptScalerNR.Launcher
                     if (!Directory.Exists(folder)) continue;
                     foreach (var file in Directory.GetFiles(folder, "*.asi"))
                     {
-                        var name = Path.GetFileName(file).ToLowerInvariant();
-                        if (name.Contains("mfgunlocker") || name.Contains("xefgunlock") || name.Contains("mfg-unlocker"))
-                            return true;
+                        var stem = Path.GetFileNameWithoutExtension(file);
+                        var lower = stem.ToLowerInvariant();
+                        if ((lower.Contains("mfgunlocker") || lower.Contains("xefgunlock") || lower.Contains("mfg-unlocker")) && seen.Add(stem))
+                            found.Add(stem);
                     }
                 }
                 catch { }
             }
-            return false;
+            return found;
         }
 
         static string IniValue(string path, string section, string key)
@@ -511,11 +519,8 @@ namespace OptScalerNR.Launcher
 
         // 真正会跑的层：[NRControl] Layers=1 时每个启用的 [LayerN] 都跑；默认（0）只有第一层；
         // 完全没有 [LayerN] 段时才轮到 [RenoDX] / [wilsjo2] 段本身。
-        static string NrLayerState(string asiIni, out bool risky)
+        static string NrLayerState(string asiIni)
         {
-            risky = false;
-            var fg = FrameGenerationOn();
-            if (fg) risky = !FrameGenUnlockerPresent();
             var multi = IniValue(asiIni, "NRControl", "Layers").Trim();
             var running = new List<string>();
             for (var n = 1; n <= 30; n++)
@@ -533,7 +538,7 @@ namespace OptScalerNR.Launcher
                 var processing = style == "0" || style == "false" ? "wilsjo2" : "renodx";
                 var hook = IniValue(asiIni, "RenoDX", "NRHookPoint").Trim();
                 var placement = hook == "1" ? "before" : hook == "0" ? "after" : "present";
-                return Describe(processing + " " + placement, fg, risky);
+                return processing + " " + placement;
             }
 
             var parts = new List<string>();
@@ -545,16 +550,7 @@ namespace OptScalerNR.Launcher
                 if (placement.Length == 0) placement = "present";
                 parts.Add(processing + " " + placement);
             }
-            return Describe(string.Join(" + ", parts), fg, risky);
-        }
-
-        static string Describe(string state, bool fg, bool risky)
-        {
-            if (!fg) return state;
-            return risky
-                ? state + L(" — 帧生成开着会逐帧闪，缺插帧解锁插件",
-                            " flickers with frame generation on; the frame-generation unlocker is missing")
-                : state + L("（插帧解锁插件在位）", " (frame-generation unlocker present)");
+            return string.Join(" + ", parts);
         }
 
         // 列表上方的说明行：有首选就把名字直接写在这里（行内芯片之外再给一次显式答案），
