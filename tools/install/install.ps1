@@ -1976,11 +1976,7 @@ if ($uninstallFirst) {
             $optiSource = Save-ReinstallSource $optiDllCand
             $release = [IO.Path]::GetDirectoryName($optiSource)
         }
-<<<<<<< HEAD
-        foreach ($name in @('OptiScaler.ini', 'OptiScaler', 'font', 'fakenvapi.ini', 'rtx-remix-mc', 'dlssnr-amd-optiscaler-renodx.ini', 'dlssnr-amd-optiscaler.ini', 'dlssnr-amd-standalone.ini', 'dlssnr-amd-addon.ini', 'openrr-amd.ini', 'standalone', 'reshade', 'dxvk', 'vulkan', 'Licenses')) {
-=======
-        foreach ($name in @('OptiScaler.ini', 'OptiScaler', 'rtx-remix-mc', 'dlssnr-amd-optiscaler-renodx.ini', 'dlssnr-amd-optiscaler.ini', 'dlssnr-amd-standalone.ini', 'dlssnr-amd-addon.ini', 'OtterRR.ini', 'openrr-amd.ini', 'standalone', 'reshade', 'dxvk', 'vulkan', 'Licenses')) {
->>>>>>> 73d8eeea8 (feat(openrr): support OtterRR v1.0.0-beta1 (layoutSchema 2) with legacy cleanup)
+        foreach ($name in @('OptiScaler.ini', 'OptiScaler', 'font', 'fakenvapi.ini', 'rtx-remix-mc', 'dlssnr-amd-optiscaler-renodx.ini', 'dlssnr-amd-optiscaler.ini', 'dlssnr-amd-standalone.ini', 'dlssnr-amd-addon.ini', 'OtterRR.ini', 'openrr-amd.ini', 'standalone', 'reshade', 'dxvk', 'vulkan', 'Licenses')) {
             $path = Join-Path $release $name
             if (Test-Path -LiteralPath $path) { $null = Save-ReinstallSource $path }
             if ($Root -ne $release) {
