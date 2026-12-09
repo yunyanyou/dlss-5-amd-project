@@ -2494,7 +2494,7 @@ namespace OptScalerNR.Launcher
         {
             if (string.IsNullOrEmpty(relPath)) return true;
             var lowerRel = relPath.Replace('/', '\\').ToLowerInvariant();
-            foreach (var badDir in new[] { "dlssnr-amd\\", "openrr-amd\\", "optiscaler\\", "anticheatexpert\\", "model-tools\\", "reshade\\", "standalone\\", "dxvk\\", "vulkan\\", "rtx-remix-mc\\" })
+            foreach (var badDir in new[] { "dlssnr-amd\\", "openrr-amd\\", "otterrr\\", "opensr-amd\\", "optiscaler\\", "anticheatexpert\\", "model-tools\\", "reshade\\", "standalone\\", "dxvk\\", "vulkan\\", "rtx-remix-mc\\" })
                 if (lowerRel.StartsWith(badDir, StringComparison.Ordinal) || lowerRel.IndexOf("\\" + badDir, StringComparison.Ordinal) >= 0)
                     return true;
             var fileName = Path.GetFileNameWithoutExtension(lowerRel);
@@ -2613,8 +2613,12 @@ namespace OptScalerNR.Launcher
                 {
                     var needle = segment;
                     if (string.IsNullOrEmpty(needle) || needle.Length < 4) continue;
+                    var normNeedle = Normalize(needle);
                     foreach (var actual in segments)
+                    {
                         if (actual.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0) return profile;
+                        if (normNeedle.Length >= 4 && Normalize(actual).IndexOf(normNeedle, StringComparison.Ordinal) >= 0) return profile;
+                    }
                 }
             }
             return null;
