@@ -72,8 +72,8 @@ namespace OptScalerNR.Launcher
         static int _refreshGeneration;
 
         // ---- 兼容修复：检查结果缓存 + 控件 ----
-        static TextBlock _compatSummary, _compatStatus;
-        static Button _compatRepairBtn, _compatRestoreBtn, _compatHelpBtn, _optiButton, _logButton, _hotkeysButton, _diagButton;
+        static TextBlock _compatSummary, _compatStatus, _unlockerStatus;
+        static Button _compatRepairBtn, _compatRestoreBtn, _compatHelpBtn, _optiButton, _logButton, _hotkeysButton, _diagButton, _unlockerImportBtn, _openPluginsBtn;
         static CompatReport _compatReport;
 
         // 本栏（兼容诊断）触发的运行消息显示在本栏，不再挤到分享栏的状态行。
@@ -191,10 +191,15 @@ namespace OptScalerNR.Launcher
             _logButton = (Button)_window.FindName("LogBtn");
             _hotkeysButton = (Button)_window.FindName("HotkeysBtn");
             _diagButton = (Button)_window.FindName("DiagBtn");
+            _unlockerStatus = (TextBlock)_window.FindName("UnlockerStatus");
+            _unlockerImportBtn = (Button)_window.FindName("UnlockerImportBtn");
+            _openPluginsBtn = (Button)_window.FindName("OpenPluginsBtn");
             if (_optiButton != null) _optiButton.Click += (s, e) => OnOptiButton();
             if (_logButton != null) _logButton.Click += (s, e) => OpenLog();
             if (_hotkeysButton != null) _hotkeysButton.Click += (s, e) => ShowHotkeysDialog();
             if (_diagButton != null) _diagButton.Click += (s, e) => ShowDiagnosticsDialog();
+            if (_unlockerImportBtn != null) _unlockerImportBtn.Click += (s, e) => ImportUnlockerAsi();
+            if (_openPluginsBtn != null) _openPluginsBtn.Click += (s, e) => OpenPluginsFolder();
             _compatSummary = (TextBlock)_window.FindName("CompatSummary");
             _compatStatus = (TextBlock)_window.FindName("CompatStatus");
             _compatRepairBtn = (Button)_window.FindName("CompatRepairBtn");
@@ -448,11 +453,65 @@ namespace OptScalerNR.Launcher
             if (File.Exists(asiIni))
                 AddHeroFact(L("NR 层", "NR layer"), NrLayerState(asiIni), 1);
 
+            UpdateUnlockerStatus();
+        }
+
+        static void UpdateUnlockerStatus()
+        {
+            if (_unlockerStatus == null) return;
             var unlockers = FindFrameGenUnlockers();
-            AddHeroFact(
-                L("帧生成解锁", "FG Unlocker"),
-                unlockers.Count > 0 ? string.Join(", ", unlockers) : L("未检测到", "Not detected"),
-                unlockers.Count > 0 ? 1 : 2);
+            if (unlockers.Count > 0)
+            {
+                _unlockerStatus.Text = string.Join(", ", unlockers);
+                _unlockerStatus.Foreground = LauncherTheme.Brush("ThemeSuccess");
+            }
+            else
+            {
+                _unlockerStatus.Text = L("未检测到（可选导入 .asi）", "Not detected (optional .asi)");
+                _unlockerStatus.Foreground = LauncherTheme.Brush("ThemeMuted");
+            }
+        }
+
+        static string ResolvePluginsFolder()
+        {
+            var configured = IniValue(Path.Combine(_dir, "OptiScaler.ini"), "Plugins", "Path").Trim().Trim('"');
+            if (configured.Length > 0 && !configured.Equals("auto", StringComparison.OrdinalIgnoreCase))
+            {
+                try { return Path.IsPathRooted(configured) ? configured : Path.Combine(_dir, configured); }
+                catch { }
+            }
+            return Path.Combine(_dir, "OptiScaler", "plugins");
+        }
+
+        static void ImportUnlockerAsi()
+        {
+            var ofd = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = L("选择 XeFG / MFG 解锁插件 (.asi)", "Select XeFG / MFG Unlocker (.asi)"),
+                Filter = "ASI Plugins (*.asi)|*.asi|All files (*.*)|*.*"
+            };
+            if (ofd.ShowDialog(_window) != true) return;
+            try
+            {
+                var destDir = ResolvePluginsFolder();
+                Directory.CreateDirectory(destDir);
+                var dest = Path.Combine(destDir, Path.GetFileName(ofd.FileName));
+                File.Copy(ofd.FileName, dest, true);
+                UpdateUnlockerStatus();
+                CompatNote(L("已导入插件：", "Imported plugin: ") + Path.GetFileName(dest));
+            }
+            catch (Exception ex) { CompatNote(L("导入失败：", "Import failed: ") + ex.Message); }
+        }
+
+        static void OpenPluginsFolder()
+        {
+            try
+            {
+                var destDir = ResolvePluginsFolder();
+                Directory.CreateDirectory(destDir);
+                Process.Start(new ProcessStartInfo(destDir) { UseShellExecute = true });
+            }
+            catch (Exception ex) { CompatNote(L("打开目录失败：", "Open failed: ") + ex.Message); }
         }
 
         // The XeSS frame-generation unlocker, by any of the names it ships under. The loader looks in
@@ -904,7 +963,11 @@ namespace OptScalerNR.Launcher
             if (langEn != null) langEn.Background = LauncherTheme.Brush(zh ? "ThemeSubtle" : "ThemeSurface");
             SetText("ProxyHeading", L("注入代理", "Injection proxy"));
             UpdateProxyHint();
-            SetText("DiagnosticsHeading", L("兼容修复与排错工具", "Compatibility & Diagnostics"));
+            SetText("DiagnosticsHeading", L("插件、兼容与排错", "Plugins, Compat & Diagnostics"));
+            SetText("UnlockerHeading", L("XeFG 解锁插件", "XeFG Unlocker"));
+            if (_unlockerImportBtn != null) _unlockerImportBtn.Content = L("导入 .asi", "Import .asi");
+            if (_openPluginsBtn != null) _openPluginsBtn.Content = L("插件目录", "Plugins Folder");
+            UpdateUnlockerStatus();
             if (_compatRepairBtn != null) _compatRepairBtn.Content = L("兼容修复", "Compat Repair");
             if (_compatRestoreBtn != null) _compatRestoreBtn.Content = L(L("恢复原文件", "Restore originals"), "Restore Files");
             if (_compatHelpBtn != null) _compatHelpBtn.Content = "?";
@@ -2137,8 +2200,11 @@ namespace OptScalerNR.Launcher
 
         static void SetLabelText(string name, string text)
         {
-            var block = _window.FindName(name) as TextBlock;
-            if (block != null) block.Text = text;
+            var obj = _window.FindName(name);
+            var block = obj as TextBlock;
+            if (block != null) { block.Text = text; return; }
+            var btn = obj as Button;
+            if (btn != null) btn.Content = text;
         }
 
         // Called synchronously immediately after the panel's game directory is changed (incl. drag-drop).
