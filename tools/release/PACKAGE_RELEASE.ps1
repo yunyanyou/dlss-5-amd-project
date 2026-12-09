@@ -676,31 +676,25 @@ foreach ($cand in @($openRrIniName, "OptiScaler/$openRrIniName")) {
     $p = Join-Path $openRrPayload $cand
     if (Test-Path -LiteralPath $p -PathType Leaf) { $openRrIniSrc = $p; break }
 }
-<<<<<<< HEAD
 if ($openRrIniSrc) {
-    Copy-Item -LiteralPath $openRrIniSrc -Destination (Join-Path $stage 'openrr-amd.ini') -Force
+    $rrIni = Join-Path $stage $openRrIniName
+    Copy-Item -LiteralPath $openRrIniSrc -Destination $rrIni -Force
     # Fork default: Chinese RR menu (the package ships the CJK lang pack)
-    $rrIni = Join-Path $stage 'openrr-amd.ini'
     $rrRaw = [IO.File]::ReadAllText($rrIni)
     if ($rrRaw -match '(?m)^\s*;?\s*Language\s*=') {
         $rrRaw = [regex]::Replace($rrRaw, '(?m)^(\s*);?\s*Language\s*=.*$', '$1Language = zh-CN', 1)
     } else {
-        $rrRaw = $rrRaw.Replace('[OpenRR]', "[OpenRR]`r`nLanguage = zh-CN", 1)
+        $rrRaw = [regex]::Replace($rrRaw, '\[(OtterRR|OpenRR)\]', "[$1]`r`nLanguage = zh-CN", 1)
     }
     if ($rrRaw -match '(?m)^\s*;?\s*Theme\s*=') {
         $rrRaw = [regex]::Replace($rrRaw, '(?m)^(\s*);?\s*Theme\s*=.*$', '$1Theme = 4', 1)
     } else {
-        $rrRaw = $rrRaw.Replace('[OpenRR]', "[OpenRR]`r`nTheme = 4", 1)
+        $rrRaw = [regex]::Replace($rrRaw, '\[(OtterRR|OpenRR)\]', "[$1]`r`nTheme = 4", 1)
     }
     [IO.File]::WriteAllText($rrIni, $rrRaw, [Text.UTF8Encoding]::new($false))
 }
-$openRrAssetsDst = Join-Path $stage 'openrr-amd'
-$openRrAssetsSrc = Join-Path $openRrPayload 'openrr-amd'
-=======
-if ($openRrIniSrc) { Copy-Item -LiteralPath $openRrIniSrc -Destination (Join-Path $stage $openRrIniName) -Force }
 $openRrAssetsDst = Join-Path $stage $openRrDirName
 $openRrAssetsSrc = Join-Path $openRrPayload $openRrDirName
->>>>>>> 73d8eeea8 (feat(openrr): support OtterRR v1.0.0-beta1 (layoutSchema 2) with legacy cleanup)
 [OptiScaler.ParallelPackageTool]::CopyDirectoryTree($openRrAssetsSrc, $openRrAssetsDst)
 # Deduplicate CJK font (~13 MB saved): keep dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf as the
 # single canonical copy in the package; install.ps1 and install.sh copy it into OtterRR/lang/fonts/
