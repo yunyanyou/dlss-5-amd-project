@@ -81,7 +81,9 @@ namespace OptScalerNR.Launcher
         // 本栏（兼容诊断）触发的运行消息显示在本栏，不再挤到分享栏的状态行。
         static void CompatNote(string text)
         {
-            if (_compatStatus != null) _compatStatus.Text = text ?? "";
+            if (_compatStatus == null) return;
+            _compatStatus.Text = text ?? "";
+            _compatStatus.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
         }
 
         // 后台填充的扫描结果（FolderGameScanner 的最佳候选 + wiki 建议），按目录缓存。
@@ -506,7 +508,7 @@ namespace OptScalerNR.Launcher
             }
             else
             {
-                _unlockerStatus.Text = L("未检测到（可选导入 .asi）", "Not detected (optional .asi)");
+                _unlockerStatus.Text = L("未检测到", "Not detected");
                 _unlockerStatus.Foreground = LauncherTheme.Brush("ThemeMuted");
             }
         }
@@ -1002,11 +1004,13 @@ namespace OptScalerNR.Launcher
             if (langEn != null) langEn.Background = LauncherTheme.Brush(zh ? "ThemeSubtle" : "ThemeSurface");
             SetText("ProxyHeading", L("注入代理", "Injection proxy"));
             UpdateProxyHint();
-            SetText("HotkeysHeading", L("快捷键", "Hotkeys"));
-            SetText("HotkeysHint", L("点击后按任意键修改", "Click a button then press any key"));
             SetText("HkOptiLabel", L("OptiScaler 菜单", "OptiScaler Menu"));
             SetText("HkNrLabel", L("DLSSNR 面板", "DLSSNR Panel"));
             SetText("HkNrTogLabel", L("NR 开关", "NR Toggle"));
+            var hkTip = L("点击后按任意键修改（Esc 取消）", "Click then press any key (Esc cancels)");
+            if (_hkOptiBtn != null) _hkOptiBtn.ToolTip = hkTip;
+            if (_hkNrBtn != null) _hkNrBtn.ToolTip = hkTip;
+            if (_hkNrTogBtn != null) _hkNrTogBtn.ToolTip = hkTip;
             RefreshHotkeyButtons();
             SetText("DiagnosticsHeading", L("插件、兼容与日志", "Plugins, Compat & Logs"));
             SetText("UnlockerHeading", L("XeFG 解锁插件", "XeFG Unlocker"));
@@ -1609,8 +1613,7 @@ namespace OptScalerNR.Launcher
             _compatSummary.Text = report.ScriptReady
                 ? L("启动、插帧或 XeSS 异常时可检查配套运行库；正常使用无需修复。", "Check companion runtimes for startup, frame-generation or XeSS issues; no repair is needed when working normally.")
                 : L("本目录缺少 compat-repair.ps1 / xess-compat.ps1，修复不可用（需完整拖入包）。", "compat-repair.ps1 / xess-compat.ps1 missing here; repair needs the full drag-in package.");
-            // 状态行默认显示 OptiPatcher 安装状态；运行动作的消息会临时覆盖，刷新后回到这里。
-            CompatNote(DetectOptiPatcherState());
+            CompatNote("");
             if (_compatRepairBtn != null) _compatRepairBtn.IsEnabled = available;
             if (_compatRestoreBtn != null) _compatRestoreBtn.IsEnabled = available && report.Active;
         }

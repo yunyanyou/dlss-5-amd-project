@@ -511,41 +511,31 @@
           </Grid>
         </Border>
 
-        <!-- 注入代理：全宽横向芯片条 -->
-        <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,0,0,10">
+        <!-- 注入代理 + 快捷键：全宽横向卡片 -->
+        <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,0,0,12">
           <StackPanel>
             <DockPanel Margin="0,0,0,10">
               <TextBlock x:Name="ProxyHeading" DockPanel.Dock="Left" Text="注入代理" FontWeight="SemiBold" FontSize="13.5" Foreground="{DynamicResource ThemeInk}" VerticalAlignment="Center"/>
-              <TextBlock x:Name="ProxyHint" Text="点击切换，立即生效" Foreground="{DynamicResource ThemeMuted}"
-                         FontSize="11.5" Margin="12,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Right"
+              <TextBlock x:Name="ProxyHint" DockPanel.Dock="Right" Text="点击切换，立即生效" Foreground="{DynamicResource ThemeMuted}"
+                         FontSize="11.5" Margin="12,0,0,0" VerticalAlignment="Center"
                          TextTrimming="CharacterEllipsis"/>
+              <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="20,0,0,0">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                  <TextBlock x:Name="HkOptiLabel" Text="OptiScaler 菜单" Foreground="{DynamicResource ThemeMuted}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                  <Button x:Name="HkOptiBtn" Content="Insert" Style="{DynamicResource SubtleButton}" Height="24" MinWidth="56" FontSize="11.5" Padding="8,0" FontWeight="SemiBold" ToolTip="点击后按任意键修改（Esc 取消）"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                  <TextBlock x:Name="HkNrLabel" Text="DLSSNR 面板" Foreground="{DynamicResource ThemeMuted}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                  <Button x:Name="HkNrBtn" Content="End" Style="{DynamicResource SubtleButton}" Height="24" MinWidth="52" FontSize="11.5" Padding="8,0" FontWeight="SemiBold" ToolTip="点击后按任意键修改（Esc 取消）"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <TextBlock x:Name="HkNrTogLabel" Text="NR 开关" Foreground="{DynamicResource ThemeMuted}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                  <Button x:Name="HkNrTogBtn" Content="F6" Style="{DynamicResource SubtleButton}" Height="24" MinWidth="44" FontSize="11.5" Padding="8,0" FontWeight="SemiBold" ToolTip="点击后按任意键修改（Esc 取消）"/>
+                </StackPanel>
+              </WrapPanel>
             </DockPanel>
             <WrapPanel x:Name="LoaderList" Orientation="Horizontal"/>
           </StackPanel>
-        </Border>
-
-        <!-- 快捷键设置：平行铺开，点击后按下任意键 -->
-        <Border Style="{StaticResource Card}" Padding="14,10" Margin="0,0,0,12">
-          <DockPanel>
-            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
-              <TextBlock x:Name="HotkeysHeading" Text="快捷键" FontWeight="SemiBold" FontSize="13.5" Foreground="{DynamicResource ThemeInk}" VerticalAlignment="Center"/>
-              <TextBlock x:Name="HotkeysHint" Text="点击后按任意键修改" Foreground="{DynamicResource ThemeMuted}" FontSize="11.5" Margin="10,0,0,0" VerticalAlignment="Center"/>
-            </StackPanel>
-            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-              <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,16,2">
-                <TextBlock x:Name="HkOptiLabel" Text="OptiScaler 菜单" Foreground="{DynamicResource ThemeMuted}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <Button x:Name="HkOptiBtn" Content="Insert" Style="{DynamicResource SubtleButton}" Height="28" MinWidth="74" FontSize="12" Padding="10,0" FontWeight="SemiBold"/>
-              </StackPanel>
-              <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,16,2">
-                <TextBlock x:Name="HkNrLabel" Text="DLSSNR 面板" Foreground="{DynamicResource ThemeMuted}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <Button x:Name="HkNrBtn" Content="End" Style="{DynamicResource SubtleButton}" Height="28" MinWidth="74" FontSize="12" Padding="10,0" FontWeight="SemiBold"/>
-              </StackPanel>
-              <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,0,2">
-                <TextBlock x:Name="HkNrTogLabel" Text="NR 开关" Foreground="{DynamicResource ThemeMuted}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <Button x:Name="HkNrTogBtn" Content="F6" Style="{DynamicResource SubtleButton}" Height="28" MinWidth="64" FontSize="12" Padding="10,0" FontWeight="SemiBold"/>
-              </StackPanel>
-            </WrapPanel>
-          </DockPanel>
         </Border>
 
         <!-- 底部双栏：左=插件与兼容日志，右=风格码与 INI 方案 -->
@@ -598,7 +588,7 @@
                 <Button x:Name="LogBtn" Content="打开日志" Style="{DynamicResource SubtleButton}" Height="28" FontSize="12" Padding="10,0" Margin="0,0,8,4"/>
                 <Button x:Name="PackLogBtn" Content="打包日志 (.zip)" Style="{DynamicResource SubtleButton}" Height="28" FontSize="12" Padding="10,0" Margin="0,0,0,4"/>
               </WrapPanel>
-              <TextBlock x:Name="CompatStatus" TextWrapping="Wrap" Foreground="{DynamicResource ThemeAccentText}" FontSize="11.5"/>
+              <TextBlock x:Name="CompatStatus" TextWrapping="Wrap" Foreground="{DynamicResource ThemeAccentText}" FontSize="11.5" Visibility="Collapsed"/>
             </StackPanel>
           </Border>
 
