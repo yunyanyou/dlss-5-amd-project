@@ -62,7 +62,7 @@ namespace OptScalerNR.Launcher
             try { Directory.CreateDirectory(SettingsDir()); File.WriteAllText(LanguagePath(), value); } catch { }
         }
         static TextBlock _hardwareText;
-        static StackPanel _list;
+        static WrapPanel _list;
         static TextBlock _heroKicker, _heroTitle, _heroMonogram, _bottomStatus;
         static System.Windows.Controls.StackPanel _heroFacts;
         static System.Windows.Controls.ProgressBar _heroProgress;
@@ -73,7 +73,7 @@ namespace OptScalerNR.Launcher
 
         // ---- 兼容修复：检查结果缓存 + 控件 ----
         static TextBlock _compatSummary, _compatStatus;
-        static Button _compatRepairBtn, _compatRestoreBtn, _compatHelpBtn, _optiButton, _logButton;
+        static Button _compatRepairBtn, _compatRestoreBtn, _compatHelpBtn, _optiButton, _logButton, _hotkeysButton, _diagButton;
         static CompatReport _compatReport;
 
         // 本栏（兼容诊断）触发的运行消息显示在本栏，不再挤到分享栏的状态行。
@@ -128,7 +128,7 @@ namespace OptScalerNR.Launcher
 
             NativeFrame.Attach(_window, true);
 
-            _list = (StackPanel)_window.FindName("LoaderList");
+            _list = (WrapPanel)_window.FindName("LoaderList");
             _heroKicker = (TextBlock)_window.FindName("HeroKicker");
             _heroTitle = (TextBlock)_window.FindName("HeroTitle");
             _heroFacts = (System.Windows.Controls.StackPanel)_window.FindName("HeroFacts");
@@ -189,8 +189,12 @@ namespace OptScalerNR.Launcher
 
             _optiButton = (Button)_window.FindName("OptiBtn");
             _logButton = (Button)_window.FindName("LogBtn");
+            _hotkeysButton = (Button)_window.FindName("HotkeysBtn");
+            _diagButton = (Button)_window.FindName("DiagBtn");
             if (_optiButton != null) _optiButton.Click += (s, e) => OnOptiButton();
             if (_logButton != null) _logButton.Click += (s, e) => OpenLog();
+            if (_hotkeysButton != null) _hotkeysButton.Click += (s, e) => ShowHotkeysDialog();
+            if (_diagButton != null) _diagButton.Click += (s, e) => ShowDiagnosticsDialog();
             _compatSummary = (TextBlock)_window.FindName("CompatSummary");
             _compatStatus = (TextBlock)_window.FindName("CompatStatus");
             _compatRepairBtn = (Button)_window.FindName("CompatRepairBtn");
@@ -308,40 +312,39 @@ namespace OptScalerNR.Launcher
 
                 var row = new Border
                 {
-                    CornerRadius = new CornerRadius(6),
-                    Padding = new Thickness(10, 6, 8, 6),
-                    Margin = new Thickness(0, 0, 0, 5),
+                    CornerRadius = new CornerRadius(7),
+                    Padding = new Thickness(12, 6, 10, 6),
+                    Margin = new Thickness(0, 0, 8, 8),
+                    BorderThickness = new Thickness(1),
+                    BorderBrush = isOurs ? LauncherTheme.Brush("ThemeSuccess")
+                                : isOcc ? LauncherTheme.Brush("ThemeWarning")
+                                : isRec ? LauncherTheme.Brush("ThemeAccent")
+                                : LauncherTheme.Brush("ThemeBorder"),
                     Cursor = System.Windows.Input.Cursors.Hand,
                     Background = isOurs ? LauncherTheme.Brush("ThemeSuccessBg")
                                : isOcc ? LauncherTheme.Brush("ThemeWarningBg")
                                : LauncherTheme.Brush("ThemeSubtle")
                 };
-                // One line per row: name left, state chip right. Rows that say nothing about
-                // this game get no chip, so the badges that remain are the ones that mean something.
-                var grid = new Grid();
-                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var rowPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
                 var label = new TextBlock
                 {
                     Text = suffix,
-                    FontSize = 14,
+                    FontSize = 13.5,
                     VerticalAlignment = VerticalAlignment.Center,
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                    FontWeight = FontWeights.Normal,
+                    FontWeight = (isOurs || isRec) ? FontWeights.SemiBold : FontWeights.Normal,
                     Foreground = isOurs ? LauncherTheme.Brush("ThemeSuccess")
                                : isOcc ? LauncherTheme.Brush("ThemeWarning")
                                : isRec ? LauncherTheme.Brush("ThemeAccent")
                                : LauncherTheme.Brush("ThemeInk")
                 };
-                Grid.SetColumn(label, 0);
-                grid.Children.Add(label);
+                rowPanel.Children.Add(label);
                 var chip = StateChip(isOurs, isOcc, isRec, isAlt);
                 if (chip != null)
                 {
-                    Grid.SetColumn(chip, 1);
-                    grid.Children.Add(chip);
+                    chip.Margin = new Thickness(8, 0, 0, 0);
+                    rowPanel.Children.Add(chip);
                 }
-                row.Child = grid;
+                row.Child = rowPanel;
                 var capture = name;
                 row.MouseLeftButtonUp += (s, e) => SwitchTo(capture);
                 _list.Children.Add(row);
@@ -901,10 +904,12 @@ namespace OptScalerNR.Launcher
             if (langEn != null) langEn.Background = LauncherTheme.Brush(zh ? "ThemeSubtle" : "ThemeSurface");
             SetText("ProxyHeading", L("注入代理", "Injection proxy"));
             UpdateProxyHint();
-            SetText("DiagnosticsHeading", L("配置与运行库兼容诊断", "Configuration & Runtime Compatibility"));
+            SetText("DiagnosticsHeading", L("兼容修复与排错工具", "Compatibility & Diagnostics"));
             if (_compatRepairBtn != null) _compatRepairBtn.Content = L("兼容修复", "Compat Repair");
             if (_compatRestoreBtn != null) _compatRestoreBtn.Content = L(L("恢复原文件", "Restore originals"), "Restore Files");
             if (_compatHelpBtn != null) _compatHelpBtn.Content = "?";
+            if (_hotkeysButton != null) _hotkeysButton.Content = L("快捷键设置", "Hotkeys");
+            if (_diagButton != null) _diagButton.Content = L("日志诊断 / 打包", "Diagnose & Pack Logs");
             UpdateOptiButton();
             if (_logButton != null) _logButton.Content = L("打开日志", "Open Log");
             ((System.Windows.Documents.Run)_window.FindName("PackCaption")).Text = L("整合：", "Pack: ");
@@ -1121,6 +1126,289 @@ namespace OptScalerNR.Launcher
             var log = System.IO.Path.Combine(_dir, "OptiScaler.log");
             if (File.Exists(log)) { try { Process.Start(new ProcessStartInfo(log) { UseShellExecute = true }); } catch { } }
             else CompatNote(L("还没有日志（进过一次游戏才会有 OptiScaler.log）。", "No log yet (OptiScaler.log appears after one game run)."));
+        }
+
+        // ---------------------------------------------------------------- hotkeys & diagnostics
+        static readonly KeyValuePair<string, string>[] HotkeyChoices = new[]
+        {
+            new KeyValuePair<string, string>("Insert", "0x2D"),
+            new KeyValuePair<string, string>("End", "0x23"),
+            new KeyValuePair<string, string>("Home", "0x24"),
+            new KeyValuePair<string, string>("Delete", "0x2E"),
+            new KeyValuePair<string, string>("PageUp", "0x21"),
+            new KeyValuePair<string, string>("PageDown", "0x22"),
+            new KeyValuePair<string, string>("F5", "0x74"),
+            new KeyValuePair<string, string>("F6", "0x75"),
+            new KeyValuePair<string, string>("F7", "0x76"),
+            new KeyValuePair<string, string>("F8", "0x77"),
+            new KeyValuePair<string, string>("F9", "0x78"),
+            new KeyValuePair<string, string>("F10", "0x79"),
+            new KeyValuePair<string, string>("F11", "0x7A"),
+            new KeyValuePair<string, string>("F12", "0x7B"),
+            new KeyValuePair<string, string>("~", "0xC0"),
+        };
+
+        static string VkToKeyName(string raw, string defName)
+        {
+            if (string.IsNullOrEmpty(raw)) return defName;
+            var t = raw.Trim();
+            if (t.Equals("auto", StringComparison.OrdinalIgnoreCase)) return defName;
+            int vk;
+            if (t.StartsWith("0x", StringComparison.OrdinalIgnoreCase) &&
+                int.TryParse(t.Substring(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out vk))
+            {
+                var hex = "0x" + vk.ToString("X2", CultureInfo.InvariantCulture);
+                foreach (var kv in HotkeyChoices) if (kv.Value.Equals(hex, StringComparison.OrdinalIgnoreCase)) return kv.Key;
+            }
+            if (int.TryParse(t, out vk))
+            {
+                var hex = "0x" + vk.ToString("X2", CultureInfo.InvariantCulture);
+                foreach (var kv in HotkeyChoices) if (kv.Value.Equals(hex, StringComparison.OrdinalIgnoreCase)) return kv.Key;
+            }
+            foreach (var kv in HotkeyChoices) if (kv.Key.Equals(t, StringComparison.OrdinalIgnoreCase)) return kv.Key;
+            return t;
+        }
+
+        static void SetIniKey(string path, string section, string key, string value)
+        {
+            var lines = File.Exists(path) ? new List<string>(File.ReadAllLines(path, System.Text.Encoding.UTF8)) : new List<string>();
+            int secStart = -1, secEnd = lines.Count, keyLine = -1;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                var trimmed = lines[i].Trim();
+                if (trimmed.StartsWith("[", StringComparison.Ordinal) && trimmed.EndsWith("]", StringComparison.Ordinal))
+                {
+                    if (secStart >= 0) { secEnd = i; break; }
+                    if (string.Equals(trimmed.Substring(1, trimmed.Length - 2).Trim(), section, StringComparison.OrdinalIgnoreCase))
+                        secStart = i;
+                    continue;
+                }
+                if (secStart >= 0)
+                {
+                    var eq = trimmed.IndexOf('=');
+                    if (eq > 0 && string.Equals(trimmed.Substring(0, eq).Trim(), key, StringComparison.OrdinalIgnoreCase))
+                    { keyLine = i; break; }
+                }
+            }
+            if (keyLine >= 0) lines[keyLine] = key + "=" + value;
+            else if (secStart >= 0) lines.Insert(secEnd, key + "=" + value);
+            else { if (lines.Count > 0 && lines[lines.Count - 1].Trim().Length > 0) lines.Add(""); lines.Add("[" + section + "]"); lines.Add(key + "=" + value); }
+            File.WriteAllLines(path, lines.ToArray(), new System.Text.UTF8Encoding(false));
+        }
+
+        static void ShowHotkeysDialog()
+        {
+            var optiIni = System.IO.Path.Combine(_dir, "OptiScaler.ini");
+            var nrIni = System.IO.Path.Combine(_dir, "dlssnr-amd.ini");
+            if (!File.Exists(optiIni) && !File.Exists(nrIni))
+            {
+                CompatNote(L("当前目录没有找到 OptiScaler.ini 或 dlssnr-amd.ini。", "Neither OptiScaler.ini nor dlssnr-amd.ini found here."));
+                return;
+            }
+
+            var dlg = new Window
+            {
+                Owner = _window,
+                Title = L("快捷键设置", "Hotkey Settings"),
+                Width = 420,
+                SizeToContent = SizeToContent.Height,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                ResizeMode = ResizeMode.NoResize,
+                Background = LauncherTheme.Brush("ThemeCanvas"),
+                Foreground = LauncherTheme.Brush("ThemeInk")
+            };
+            var root = new StackPanel { Margin = new Thickness(18) };
+            root.Children.Add(new TextBlock
+            {
+                Text = L("修改后立即写入配置文件（重启游戏生效；笔记本无 Insert/End 可改用 F8~F12）",
+                         "Written to INI immediately (restart game to apply; laptops without Insert/End can use F8-F12)."),
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = LauncherTheme.Brush("ThemeMuted"),
+                FontSize = 11.5,
+                Margin = new Thickness(0, 0, 0, 12)
+            });
+
+            Func<string, string, ComboBox> addRow = (title, current) =>
+            {
+                var row = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(170) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, FontSize = 12.5 });
+                var cb = new ComboBox { Height = 30 };
+                foreach (var kv in HotkeyChoices) cb.Items.Add(kv.Key);
+                cb.SelectedItem = current;
+                if (cb.SelectedItem == null) { cb.Items.Insert(0, current); cb.SelectedIndex = 0; }
+                Grid.SetColumn(cb, 1);
+                row.Children.Add(cb);
+                root.Children.Add(row);
+                return cb;
+            };
+
+            var optiVal = File.Exists(optiIni) ? VkToKeyName(IniValue(optiIni, "Menu", "ShortcutKey"), "Insert") : "Insert";
+            var nrVal = File.Exists(nrIni) ? VkToKeyName(IniValue(nrIni, "NRControl", "MenuKey"), "End") : "End";
+            var nrTogVal = File.Exists(nrIni) ? VkToKeyName(IniValue(nrIni, "RenoDX", "NRToggleKey"), "F6") : "F6";
+
+            var cbOpti = addRow(L("OptiScaler 主菜单键", "OptiScaler Menu"), optiVal); cbOpti.IsEnabled = File.Exists(optiIni);
+            var cbNr = addRow(L("DLSSNR 面板键", "DLSSNR Panel"), nrVal); cbNr.IsEnabled = File.Exists(nrIni);
+            var cbNrTog = addRow(L("NR 开关快捷键", "NR Toggle Key"), nrTogVal); cbNrTog.IsEnabled = File.Exists(nrIni);
+
+            var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
+            var cancel = new Button { Content = L("取消", "Cancel"), Style = (Style)_window.FindResource("SubtleButton"), Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0) };
+            cancel.Click += (s, e) => dlg.Close();
+            var save = new Button { Content = L("保存", "Save"), Style = (Style)_window.FindResource("CardAction"), Height = 30, Padding = new Thickness(16, 0, 16, 0), FontWeight = FontWeights.SemiBold };
+            save.Click += (s, e) =>
+            {
+                try
+                {
+                    if (File.Exists(optiIni) && cbOpti.SelectedItem != null)
+                    {
+                        var sel = cbOpti.SelectedItem.ToString();
+                        string hex = sel;
+                        foreach (var kv in HotkeyChoices) if (kv.Key.Equals(sel, StringComparison.OrdinalIgnoreCase)) { hex = kv.Value; break; }
+                        SetIniKey(optiIni, "Menu", "ShortcutKey", hex);
+                    }
+                    if (File.Exists(nrIni))
+                    {
+                        if (cbNr.SelectedItem != null) SetIniKey(nrIni, "NRControl", "MenuKey", cbNr.SelectedItem.ToString());
+                        if (cbNrTog.SelectedItem != null) SetIniKey(nrIni, "RenoDX", "NRToggleKey", cbNrTog.SelectedItem.ToString());
+                    }
+                    CompatNote(L("已保存快捷键设置（重启游戏生效）。", "Hotkeys saved (restart game to apply)."));
+                    dlg.Close();
+                }
+                catch (Exception ex) { CompatNote(L("保存失败：", "Save failed: ") + ex.Message); }
+            };
+            btns.Children.Add(cancel);
+            btns.Children.Add(save);
+            root.Children.Add(btns);
+            dlg.Content = root;
+            dlg.ShowDialog();
+        }
+
+        static void ShowDiagnosticsDialog()
+        {
+            var findings = new List<string>();
+            var optiLog = System.IO.Path.Combine(_dir, "OptiScaler.log");
+            var nrLog = System.IO.Path.Combine(_dir, "dlssnr-amd.log");
+            var rrLog = File.Exists(System.IO.Path.Combine(_dir, "OtterRR.log"))
+                ? System.IO.Path.Combine(_dir, "OtterRR.log")
+                : System.IO.Path.Combine(_dir, "openrr-amd.log");
+            var srLog = System.IO.Path.Combine(_dir, "opensr-amd.log");
+            var cfLog = System.IO.Path.Combine(_dir, "CameraFilters.log");
+
+            if (!File.Exists(optiLog))
+            {
+                findings.Add(L("⚠ 未找到 OptiScaler.log：说明游戏尚未启动过，或当前代理 DLL 未被游戏加载（请尝试切换 winhttp.dll / version.dll / dxgi.dll）。",
+                               "⚠ OptiScaler.log not found: game hasn't launched yet or current proxy DLL isn't loaded (try switching winhttp.dll / version.dll / dxgi.dll)."));
+            }
+            else
+            {
+                var txt = File.ReadAllText(optiLog);
+                if (txt.IndexOf("BootstrapPackagedGame", StringComparison.OrdinalIgnoreCase) >= 0)
+                    findings.Add(L("❌ 检测到 BootstrapPackagedGame：可能装到了虚幻引擎根目录的壳程序旁，请移到 Binaries\\Win64 目录！",
+                                   "❌ BootstrapPackagedGame detected: installed next to UE root stub; move into Binaries\\Win64!"));
+                else
+                    findings.Add(L("✔ OptiScaler.log 存在（代理已成功注入）。", "✔ OptiScaler.log present (proxy injected)."));
+
+                if (txt.IndexOf("InitFfxDx12", StringComparison.OrdinalIgnoreCase) >= 0)
+                    findings.Add(L("✔ 已检测到 D3D12 / FFX 后端初始化。", "✔ D3D12 / FFX backend initialized."));
+                if (txt.IndexOf("LoadAsiPlugins Loaded:", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    var loaded = new List<string>();
+                    foreach (var asi in new[] { "dlssnr-amd.asi", "OtterRR.asi", "openrr-amd.asi", "opensr-amd.asi", "CameraFilters.asi", "OptiPatcher.asi" })
+                        if (txt.IndexOf(asi, StringComparison.OrdinalIgnoreCase) >= 0) loaded.Add(asi);
+                    if (loaded.Count > 0)
+                        findings.Add(L("✔ 已加载插件：", "✔ Loaded ASI: ") + string.Join(", ", loaded));
+                }
+                if (txt.IndexOf("nvngx_dlssd.dll", StringComparison.OrdinalIgnoreCase) < 0 && File.Exists(rrLog))
+                    findings.Add(L("⚠ 日志中未见 nvngx_dlssd.dll 加载记录，光线重建可能处于待机。", "⚠ nvngx_dlssd.dll not seen in log; Ray Reconstruction may be standby."));
+            }
+
+            if (File.Exists(nrLog))
+            {
+                var nrTxt = File.ReadAllText(nrLog);
+                findings.Add(nrTxt.IndexOf("Error", StringComparison.OrdinalIgnoreCase) >= 0 || nrTxt.IndexOf("Failed", StringComparison.OrdinalIgnoreCase) >= 0
+                    ? L("⚠ dlssnr-amd.log 中包含错误/失败关键字，建议打包日志排查。", "⚠ dlssnr-amd.log contains error/failed entries.")
+                    : L("✔ dlssnr-amd.log 存在且无明显报错。", "✔ dlssnr-amd.log present with no obvious errors."));
+            }
+            if (File.Exists(cfLog)) findings.Add(L("✔ CameraFilters.log 存在。", "✔ CameraFilters.log present."));
+            if (File.Exists(srLog)) findings.Add(L("✔ opensr-amd.log 存在。", "✔ opensr-amd.log present."));
+
+            var dlg = new Window
+            {
+                Owner = _window,
+                Title = L("日志诊断与一键打包", "Log Diagnostics & Pack"),
+                Width = 540,
+                SizeToContent = SizeToContent.Height,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                ResizeMode = ResizeMode.NoResize,
+                Background = LauncherTheme.Brush("ThemeCanvas"),
+                Foreground = LauncherTheme.Brush("ThemeInk")
+            };
+            var root = new StackPanel { Margin = new Thickness(18) };
+            root.Children.Add(new TextBlock
+            {
+                Text = L("当前目录自动体检结果：", "Automatic checks in current folder:"),
+                FontWeight = FontWeights.SemiBold,
+                FontSize = 13,
+                Margin = new Thickness(0, 0, 0, 8)
+            });
+            var box = new TextBox
+            {
+                Text = string.Join(Environment.NewLine + Environment.NewLine, findings),
+                IsReadOnly = true,
+                TextWrapping = TextWrapping.Wrap,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                MaxHeight = 260,
+                Padding = new Thickness(10),
+                Background = LauncherTheme.Brush("ThemeSubtle"),
+                Foreground = LauncherTheme.Brush("ThemeInk"),
+                BorderBrush = LauncherTheme.Brush("ThemeBorder"),
+                FontSize = 12
+            };
+            root.Children.Add(box);
+
+            var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+            var packBtn = new Button
+            {
+                Content = L("一键打包日志 (.zip)", "Pack Logs (.zip)"),
+                Style = (Style)_window.FindResource("CardAction"),
+                Height = 30,
+                Padding = new Thickness(14, 0, 14, 0),
+                Margin = new Thickness(0, 0, 8, 0),
+                FontWeight = FontWeights.SemiBold
+            };
+            packBtn.Click += (s, e) =>
+            {
+                try
+                {
+                    var stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
+                    var zipPath = System.IO.Path.Combine(_dir, "OptiScaler_Logs_" + stamp + ".zip");
+                    var tmpDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "opti_logpack_" + Guid.NewGuid().ToString("N"));
+                    Directory.CreateDirectory(tmpDir);
+                    int count = 0;
+                    foreach (var pat in new[] { "*.log", "OptiScaler.ini", "dlssnr-amd.ini", "OtterRR.ini", "openrr-amd.ini", "CameraFilters.ini", "amd-presr-install.txt" })
+                    {
+                        foreach (var f in Directory.GetFiles(_dir, pat))
+                        {
+                            try { File.Copy(f, System.IO.Path.Combine(tmpDir, System.IO.Path.GetFileName(f)), true); count++; } catch { }
+                        }
+                    }
+                    File.WriteAllText(System.IO.Path.Combine(tmpDir, "_diagnostics.txt"), box.Text, System.Text.Encoding.UTF8);
+                    if (File.Exists(zipPath)) File.Delete(zipPath);
+                    System.IO.Compression.ZipFile.CreateFromDirectory(tmpDir, zipPath);
+                    try { Directory.Delete(tmpDir, true); } catch { }
+                    CompatNote(L("已打包 ", "Packed ") + count + L(" 个日志/配置文件：", " files: ") + System.IO.Path.GetFileName(zipPath));
+                    try { Process.Start("explorer.exe", "/select,\"" + zipPath + "\""); } catch { }
+                }
+                catch (Exception ex) { CompatNote(L("打包失败：", "Pack failed: ") + ex.Message); }
+            };
+            var closeBtn = new Button { Content = L("关闭", "Close"), Style = (Style)_window.FindResource("SubtleButton"), Height = 30, Padding = new Thickness(14, 0, 14, 0) };
+            closeBtn.Click += (s, e) => dlg.Close();
+            btns.Children.Add(packBtn);
+            btns.Children.Add(closeBtn);
+            root.Children.Add(btns);
+            dlg.Content = root;
+            dlg.ShowDialog();
         }
 
         // ---------------------------------------------------------------- compat repair

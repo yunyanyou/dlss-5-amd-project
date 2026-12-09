@@ -52,7 +52,9 @@ $refs = @(
     (Join-Path $wpf 'WindowsBase.dll'),
     (Join-Path $wpf 'PresentationCore.dll'),
     (Join-Path $wpf 'PresentationFramework.dll'),
-    (Join-Path $fw 'System.Drawing.dll')
+    (Join-Path $fw 'System.Drawing.dll'),
+    (Join-Path $fw 'System.IO.Compression.dll'),
+    (Join-Path $fw 'System.IO.Compression.FileSystem.dll')
 )
 
 $res = @(

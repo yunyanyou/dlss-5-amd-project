@@ -3,8 +3,8 @@
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:local="clr-namespace:OptScalerNR.Launcher;assembly=OptiScalerPanel"
         Title="OptiScaler 代理切换"
-        Width="960" Height="660"
-        MinWidth="900" MinHeight="620"
+        Width="940" Height="690"
+        MinWidth="860" MinHeight="620"
         Background="{DynamicResource ThemeCanvas}"
         Foreground="{DynamicResource ThemeInk}"
         FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="13"
@@ -492,67 +492,69 @@
       </DockPanel>
     </Border>
 
-    <!-- 主体：左注入列表 260 + 间距 + 右内容（游戏卡 / 兼容修复 / ini 共享配置） -->
-    <Grid Margin="16">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="260"/>
-        <ColumnDefinition Width="14"/>
-        <ColumnDefinition Width="*"/>
-      </Grid.ColumnDefinitions>
-
-      <Border Style="{StaticResource Card}" Padding="12">
-        <DockPanel>
-          <StackPanel DockPanel.Dock="Top" Margin="4,2,4,10">
-            <TextBlock x:Name="ProxyHeading" Text="注入代理" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource ThemeInk}"/>
-            <TextBlock x:Name="ProxyHint" Text="点击切换，立即生效" Foreground="{DynamicResource ThemeMuted}"
-                       FontSize="11.5" Margin="0,4,0,0" LineHeight="16" LineStackingStrategy="BlockLineHeight"
-                       TextWrapping="Wrap"/>
-          </StackPanel>
-          <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel x:Name="LoaderList"/>
-          </ScrollViewer>
-        </DockPanel>
-      </Border>
-
-      <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Focusable="False" IsTabStop="False" FocusVisualStyle="{x:Null}">
-        <StackPanel>
-        <!-- 游戏卡：上游 HeroCard 的底子（深底 + 大图 + 渐变 + monogram） -->
-        <Border x:Name="HeroCard" Background="#101522" CornerRadius="10" MinHeight="170" ClipToBounds="True" Margin="0,0,0,12">
+    <!-- 主体：全宽无 Tab 单屏布局（顶部游戏卡 -> 横向代理芯片 -> 底部左右双栏） -->
+    <ScrollViewer Margin="16,14,16,14" VerticalScrollBarVisibility="Auto" Focusable="False" IsTabStop="False" FocusVisualStyle="{x:Null}">
+      <StackPanel>
+        <!-- 游戏卡：全宽 HeroCard -->
+        <Border x:Name="HeroCard" Background="#101522" CornerRadius="10" MinHeight="152" ClipToBounds="True" Margin="0,0,0,12">
           <Grid>
             <TextBlock x:Name="HeroMonogram" Text="N" FontSize="190" FontWeight="Black" Foreground="#26394C" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,-50,40,-50"/>
             <Border><Border.Background><ImageBrush x:Name="HeroBgBrush" Stretch="UniformToFill" Opacity="0.75"/></Border.Background></Border>
             <Border><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#F2101522" Offset="0"/><GradientStop Color="#B0101522" Offset="0.55"/><GradientStop Color="#50101522" Offset="1"/></LinearGradientBrush></Border.Background></Border>
             <Border><Border.Background><LinearGradientBrush StartPoint="0,1" EndPoint="0,0"><GradientStop Color="#C0101522" Offset="0"/><GradientStop Color="#00101522" Offset="1"/></LinearGradientBrush></Border.Background></Border>
-            <StackPanel Margin="20,16" VerticalAlignment="Center">
+            <StackPanel Margin="20,14" VerticalAlignment="Center">
               <TextBlock x:Name="HeroKicker" Foreground="#9BA8BA" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-              <TextBlock x:Name="HeroTitle" FontSize="24" FontWeight="Bold" Foreground="White" Margin="0,4,0,8" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+              <TextBlock x:Name="HeroTitle" FontSize="23" FontWeight="Bold" Foreground="White" Margin="0,3,0,7" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
               <StackPanel x:Name="HeroFacts"/>
             </StackPanel>
             <ProgressBar x:Name="HeroProgress" Height="3" VerticalAlignment="Bottom" Foreground="{DynamicResource ThemeAccent}" Background="#30405060" BorderThickness="0"/>
           </Grid>
         </Border>
 
-        <!-- 兼容修复卡片 -->
-        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+        <!-- 注入代理：全宽横向芯片条 -->
+        <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,0,0,12">
           <StackPanel>
-            <TextBlock x:Name="DiagnosticsHeading" Text="配置与运行库兼容诊断" Foreground="{DynamicResource ThemeInk}" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,8"/>
-            <TextBlock x:Name="CompatSummary" TextWrapping="Wrap" Foreground="{DynamicResource ThemeMuted}" FontSize="11.5" Margin="0,0,0,10"/>
-            <WrapPanel Margin="0,0,0,10">
-              <Button x:Name="CompatRepairBtn" Content="兼容修复" Style="{DynamicResource SubtleButton}" Height="28" FontSize="12" IsEnabled="False"/>
-              <Button x:Name="CompatRestoreBtn" Content="恢复原文件" Style="{DynamicResource SubtleButton}" Height="28" FontSize="12" Margin="8,0,0,0" IsEnabled="False"/>
-              <Button x:Name="CompatHelpBtn" Content="?" Style="{DynamicResource SubtleButton}" Width="28" Height="28" Padding="0" Margin="8,0,0,0"/>
-            </WrapPanel>
-            <Border Height="1" Background="{DynamicResource ThemeHairline}" Margin="0,0,0,10"/>
-            <TextBlock x:Name="CompatStatus" TextWrapping="Wrap" Foreground="{DynamicResource ThemeAccentText}" FontSize="11.5" Margin="0,0,0,10"/>
-            <WrapPanel Margin="0,0,0,0">
-              <Button x:Name="OptiBtn" Content="安装 OptiPatcher（DLSS 伪装增强）" Style="{DynamicResource CardAction}" Height="28" FontSize="12" Padding="12,0"/>
-              <Button x:Name="LogBtn" Content="打开日志" Style="{DynamicResource SubtleButton}" Height="28" FontSize="12" Padding="10,0" Margin="8,0,0,0"/>
-            </WrapPanel>
+            <DockPanel Margin="0,0,0,10">
+              <TextBlock x:Name="ProxyHeading" DockPanel.Dock="Left" Text="注入代理" FontWeight="SemiBold" FontSize="13.5" Foreground="{DynamicResource ThemeInk}" VerticalAlignment="Center"/>
+              <TextBlock x:Name="ProxyHint" Text="点击切换，立即生效" Foreground="{DynamicResource ThemeMuted}"
+                         FontSize="11.5" Margin="12,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Right"
+                         TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+            <WrapPanel x:Name="LoaderList" Orientation="Horizontal"/>
           </StackPanel>
         </Border>
 
-        <!-- 画面风格与配置卡片（双行预设：dlssnr-amd.ini + OptiScaler.ini + 风格码分享） -->
-        <Border Style="{StaticResource Card}">
+        <!-- 底部双栏：左=兼容修复与快捷排错，右=风格码与 INI 方案 -->
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="12"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+
+          <!-- 左栏：兼容修复 + 快捷键 + 日志诊断 -->
+          <Border Grid.Column="0" Style="{StaticResource Card}">
+            <StackPanel>
+              <TextBlock x:Name="DiagnosticsHeading" Text="兼容修复与排错工具" Foreground="{DynamicResource ThemeInk}" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,8"/>
+              <TextBlock x:Name="CompatSummary" TextWrapping="Wrap" Foreground="{DynamicResource ThemeMuted}" FontSize="11.5" Margin="0,0,0,10"/>
+              <WrapPanel Margin="0,0,0,10">
+                <Button x:Name="CompatRepairBtn" Content="兼容修复" Style="{DynamicResource SubtleButton}" Height="28" FontSize="12" IsEnabled="False"/>
+                <Button x:Name="CompatRestoreBtn" Content="恢复原文件" Style="{DynamicResource SubtleButton}" Height="28" FontSize="12" Margin="8,0,0,0" IsEnabled="False"/>
+                <Button x:Name="CompatHelpBtn" Content="?" Style="{DynamicResource SubtleButton}" Width="28" Height="28" Padding="0" Margin="8,0,0,0"/>
+              </WrapPanel>
+              <Border Height="1" Background="{DynamicResource ThemeHairline}" Margin="0,0,0,10"/>
+              <TextBlock x:Name="CompatStatus" TextWrapping="Wrap" Foreground="{DynamicResource ThemeAccentText}" FontSize="11.5" Margin="0,0,0,10"/>
+              <WrapPanel Margin="0,0,0,0">
+                <Button x:Name="OptiBtn" Content="安装 OptiPatcher" Style="{DynamicResource CardAction}" Height="28" FontSize="12" Padding="10,0" Margin="0,0,8,6"/>
+                <Button x:Name="HotkeysBtn" Content="快捷键设置" Style="{DynamicResource SubtleButton}" Height="28" FontSize="12" Padding="10,0" Margin="0,0,8,6"/>
+                <Button x:Name="DiagBtn" Content="日志诊断 / 打包" Style="{DynamicResource SubtleButton}" Height="28" FontSize="12" Padding="10,0" Margin="0,0,8,6"/>
+                <Button x:Name="LogBtn" Content="打开日志" Style="{DynamicResource SubtleButton}" Height="28" FontSize="12" Padding="10,0" Margin="0,0,0,6"/>
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- 右栏：画面风格与配置卡片（双行预设：dlssnr-amd.ini + OptiScaler.ini + 风格码分享） -->
+          <Border Grid.Column="2" Style="{StaticResource Card}">
           <StackPanel Grid.IsSharedSizeScope="True">
             <TextBlock x:Name="IniHeading" Style="{StaticResource SectionHeader}" Margin="0,0,0,12"/>
             <Border x:Name="StyleShareBar" Padding="0,0,0,12">
@@ -640,8 +642,8 @@
             </Grid>
           </StackPanel>
         </Border>
+        </Grid>
       </StackPanel>
-      </ScrollViewer>
-    </Grid>
+    </ScrollViewer>
   </DockPanel>
 </Window>
