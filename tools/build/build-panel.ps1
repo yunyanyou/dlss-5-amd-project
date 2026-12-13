@@ -77,6 +77,7 @@ $lines = @(
     '/platform:x64',
     '/optimize+',
     '/debug:pdbonly',
+    '/define:OPTISCALER_PANEL',
     "/out:`"$rawExe`""
 )
 $lines += $refs | ForEach-Object { "/r:`"$_`"" }

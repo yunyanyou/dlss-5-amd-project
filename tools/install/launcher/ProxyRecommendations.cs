@@ -840,11 +840,50 @@ namespace OptScalerNR.Launcher
         static string Tail(string value, int count) { return value.Length <= count ? value : value.Substring(value.Length - count); }
         static string Head(string value, int count) { return value.Length <= count ? value : value.Substring(0, count); }
 
-        public Task<string> RefreshAsync()
+        public async Task<string> RefreshAsync()
         {
-            return RefreshAsync(null, null);
+#if OPTISCALER_PANEL
+            if (_disposed || Interlocked.Exchange(ref _updating, 1) != 0) return "busy";
+            var timer = Stopwatch.StartNew();
+            var deadline = new CancellationTokenSource();
+            var work = Task.Run(() => {
+                HttpWebRequest request;
+                try {
+                    request = WebRequest.Create(_url) as HttpWebRequest;
+                    if (request != null) {
+                        request.UserAgent = "OptScalerNR-Launcher/1";
+                        request.Timeout = request.ReadWriteTimeout = DeadlineMs;
+                        request.AllowAutoRedirect = false;
+                        if (!string.IsNullOrEmpty(_etag)) request.Headers[HttpRequestHeader.IfNoneMatch] = _etag;
+                    }
+                } catch (Exception) { request = null; }
+                if (request == null) return "invalid";
+                lock (_gate) {
+                    if (_disposed) return "cancelled";
+                    _request = request;
+                }
+                return Download(request, deadline.Token, timer);
+            });
+            try {
+                var completed = await Task.WhenAny(work, Task.Delay(DeadlineMs)).ConfigureAwait(false);
+                if (completed != work) {
+                    deadline.Cancel();
+                    lock (_gate) { if (_request != null) try { _request.Abort(); } catch { } }
+                    return "timeout";
+                }
+                return await work.ConfigureAwait(false);
+            } finally {
+                deadline.Cancel();
+                lock (_gate) _request = null;
+                Interlocked.Exchange(ref _updating, 0);
+                ReleaseWhenDone(work, deadline);
+            }
+#else
+            return await RefreshAsync(null, null).ConfigureAwait(false);
+#endif
         }
 
+#if !OPTISCALER_PANEL
         public async Task<string> RefreshAsync(LauncherUpdateManager transport, UpdateProxyConfig proxy)
         {
             if (_disposed || Interlocked.Exchange(ref _updating, 1) != 0) return "busy";
@@ -910,6 +949,7 @@ namespace OptScalerNR.Launcher
                 return token.IsCancellationRequested ? "timeout" : "offline";
             }
         }
+#endif
         static void ReleaseWhenDone(Task work, CancellationTokenSource source)
         { work.ContinueWith(t => { var ignored = t.Exception; source.Dispose(); }, TaskScheduler.Default); }
         static ProxyProfileDocument ParseDownloadedDocument(string text)
