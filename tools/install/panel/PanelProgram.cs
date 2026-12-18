@@ -53,14 +53,15 @@ namespace OptScalerNR.Launcher
             {
                 if (stream == null) throw new FileNotFoundException("Missing embedded XAML " + name);
                 // Upstream XAML (DialogTheme.xaml etc.) hardcodes the launcher assembly
-                // name in xmlns:local. 2.x renamed the launcher EXE to OptiScalerNRLauncher,
-                // older snapshots used OptScalerNR.Launcher; normalize both to the panel
-                // assembly or XamlReader.Load fails on the first Trigger with a type error.
+                // name in xmlns:local. 2.x renamed the launcher EXE to OptiScalerNRLauncher
+                // and then RedOtter, older snapshots used OptScalerNR.Launcher; normalize all
+                // to the panel assembly or XamlReader.Load fails on the first Trigger with a type error.
                 using (var reader = new StreamReader(stream))
                 {
                     var text = reader.ReadToEnd()
                         .Replace("assembly=OptScalerNR.Launcher", "assembly=OptiScalerPanel")
-                        .Replace("assembly=OptiScalerNRLauncher", "assembly=OptiScalerPanel");
+                        .Replace("assembly=OptiScalerNRLauncher", "assembly=OptiScalerPanel")
+                        .Replace("assembly=RedOtter", "assembly=OptiScalerPanel");
                     return new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text));
                 }
             }
