@@ -403,7 +403,7 @@ $optiSourceText = @(
 ) -join "`r`n"
 [IO.File]::WriteAllText((Join-Path $stage 'Licenses/OptiScaler_SOURCE.txt'), ($optiSourceText + "`r`n"), [Text.UTF8Encoding]::new($false))
 
-# Update official OptiScaler.ini in-place (LoadAsiPlugins=true, LogToFile=true, LogLevel=2, FGShortcutKey=-1)
+# Update OptiScaler.ini in-place. AzurPromilia keeps [FrameGen] at auto so its branch defaults (Dx11Upscaler=FSR31, FGEnabled=false) take effect.
 $iniPath = Join-Path $stage 'OptiScaler.ini'
 $wanted = [ordered]@{
     'Plugins|LoadAsiPlugins' = 'true'
@@ -414,13 +414,15 @@ $wanted = [ordered]@{
     'Menu|AccentColorR'      = '0.50'
     'Menu|AccentColorG'      = '0.07'
     'Menu|AccentColorB'      = '0.17'
-    'FrameGen|Enabled'       = 'true'
-    'FrameGen|FGInput'       = 'dlssg'
-    'FrameGen|FGOutput'      = 'xefg'
-    'XeFG|InterpolationCount' = '2'
     'Sharpness|OverrideSharpness' = 'true'
     'Sharpness|Sharpness'    = '0.6'
     'Menu|ShowFps'           = 'false'
+}
+if ($Name -notmatch 'AzurPromilia') {
+    $wanted['FrameGen|Enabled']          = 'true'
+    $wanted['FrameGen|FGInput']          = 'dlssg'
+    $wanted['FrameGen|FGOutput']         = 'xefg'
+    $wanted['XeFG|InterpolationCount']   = '2'
 }
 $raw = [IO.File]::ReadAllText($iniPath)
 $newline = if ($raw.Contains("`r`n")) { "`r`n" } else { "`n" }
