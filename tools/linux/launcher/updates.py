@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import http.client
 import io
 import ipaddress
 import json
@@ -34,6 +35,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+from collections import deque
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 
@@ -65,7 +68,7 @@ MIN_ASI_BYTES = 4096
 MAX_REDIRECTS = 5
 
 PROXY_MODES = ("system", "direct", "http", "https", "socks4", "socks5")
-NOTIFY_KEYS = ("launcher", "data", "dlssnr", "openrr", "cameraFilters")
+NOTIFY_KEYS = ("launcher", "data", "dlssnr", "openrr", "opensr", "cameraFilters")
 
 DLSSNR_GITLAB_PRESET_URL = "https://gitlab.com/mochizuki0323/DLSSNR-AMD"
 CAMERA_FILTERS_UPSTREAM_URL = "https://github.com/D-PhoebeFOX/CameraFilters"
@@ -542,6 +545,11 @@ def _is_allowed_manifest_target_url(target: str, url: str, manifest_source_url: 
             or url.startswith(f"https://github.com/{REPO_OWNER}/OpenRR-ASI/releases/download/")
             or url.startswith(f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/download/")
         )
+    if target == "opensr":
+        return (
+            url.startswith(f"https://github.com/{REPO_OWNER}/OpenSR/releases/download/")
+            or url.startswith(f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/download/")
+        )
     if target == "cameraFilters":
         return (
             url.startswith(f"https://github.com/{REPO_OWNER}/CameraFilters/releases/download/")
@@ -725,6 +733,9 @@ class _MemoryBioTlsStream:
             except (ssl.SSLZeroReturnError, ssl.SSLEOFError):
                 return b""
 
+    def settimeout(self, timeout):
+        self._outer.settimeout(timeout)
+
     def close(self) -> None:
         try:
             self._outer.close()
@@ -732,67 +743,206 @@ class _MemoryBioTlsStream:
             pass
 
 
-class _DownloadWatchdog:
-    """Enforces an overall transfer deadline and low-speed stall breaker."""
+class DownloadCancelled(Exception):
+    pass
 
+
+class UpdateTransfer:
+    def __init__(self):
+        self._cancelled = threading.Event()
+        self._lock = threading.Lock()
+        self._socket = None
+        self._accepting_cancel = True
+        self.progress = (0, 0)
+
+    def check(self):
+        if self._cancelled.is_set():
+            raise DownloadCancelled("Update download cancelled.")
+
+    def cancel(self, *, shutting_down=False):
+        with self._lock:
+            if not self._accepting_cancel and not shutting_down:
+                return False
+            self._cancelled.set()
+        self.interrupt()
+        return True
+
+    @property
+    def cancellable(self):
+        with self._lock:
+            return self._accepting_cancel and not self._cancelled.is_set()
+
+    def begin_commit(self):
+        with self._lock:
+            self.check()
+            self._accepting_cancel = False
+
+    def begin_next_target(self):
+        with self._lock:
+            self.check()
+            self._accepting_cancel = True
+
+    def finish(self):
+        with self._lock:
+            if self._accepting_cancel:
+                self._accepting_cancel = False
+                self.check()
+
+    def interrupt(self):
+        with self._lock:
+            if self._socket is not None:
+                try:
+                    self._socket.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+    def bind(self, sock):
+        with self._lock:
+            if sock is not None:
+                self.check()
+            self._socket = sock
+
+
+def _begin_update_commit(transfer):
+    if transfer is not None:
+        transfer.begin_commit()
+
+
+class _DownloadWatchdog:
     def __init__(
         self,
-        total_timeout: float,
-        enable_stall: bool,
-        stall_window_s: float = 15.0,
-        min_bytes_per_sec: float = 16384.0,
+        total_timeout: Optional[float],
+        transfer: Optional[UpdateTransfer] = None,
+        stall_window_s: float = 420.0,
+        min_bytes_per_sec: int = 16 * 1024,
     ):
-        self.total_timeout = max(1.0, float(total_timeout))
-        self.enable_stall = bool(enable_stall)
-        self.stall_window_s = max(1.0, float(stall_window_s))
-        self.min_bytes_per_sec = max(1.0, float(min_bytes_per_sec))
+        self.total_timeout = total_timeout
+        self.transfer = transfer or UpdateTransfer()
+        self.stall_window_s = stall_window_s
+        self.min_bytes_per_sec = min_bytes_per_sec
         self._start = time.monotonic()
-        self._total_bytes = 0
-        self._win_start_s = 0.0
-        self._win_start_bytes = 0
+        self._samples = deque()
+        self._window_bytes = 0
+        self._received = 0
+        self._length = 0
+        self._lock = threading.Lock()
+        self._error = None
+        self.set_length(0)
 
     def remaining(self) -> float:
-        rem = self.total_timeout - (time.monotonic() - self._start)
-        if rem <= 0.0:
-            raise TimeoutError(
-                f"Download timed out after {int(self.total_timeout)}s; check proxy or GitHub mirror."
-            )
-        return rem
+        with self._lock:
+            self.transfer.check()
+            if self._error is not None:
+                raise self._error
+            elapsed = time.monotonic() - self._start
+            self.check_elapsed(elapsed, 0)
+            return self.total_timeout - elapsed if self.total_timeout is not None else float("inf")
+
+    def set_length(self, length):
+        self._length = length
+        self.transfer.progress = (self._received, length)
 
     def record(self, delta_bytes: int) -> None:
-        self.check_elapsed(time.monotonic() - self._start, delta_bytes)
+        with self._lock:
+            self.transfer.check()
+            if self._error is not None:
+                raise self._error
+            self.check_elapsed(time.monotonic() - self._start, delta_bytes)
 
     def check_elapsed(self, elapsed_s: float, delta_bytes: int) -> None:
         if delta_bytes > 0:
-            self._total_bytes += delta_bytes
-        if elapsed_s > self.total_timeout:
-            raise TimeoutError(
-                f"Download timed out after {int(self.total_timeout)}s; check proxy or GitHub mirror."
+            self._received += delta_bytes
+            self.transfer.progress = (self._received, self._length)
+        if self.total_timeout is not None:
+            if elapsed_s >= self.total_timeout:
+                raise TimeoutError(
+                    f"Download timed out after {int(self.total_timeout)}s; check proxy or GitHub mirror."
+                )
+            return
+        if delta_bytes > 0:
+            self._samples.append((elapsed_s, delta_bytes))
+            self._window_bytes += delta_bytes
+        cutoff = elapsed_s - self.stall_window_s
+        while self._samples and self._samples[0][0] <= cutoff:
+            self._window_bytes -= self._samples.popleft()[1]
+        if cutoff >= 0 and self._window_bytes < self.min_bytes_per_sec * self.stall_window_s:
+            self._error = TimeoutError(
+                f"Download stalled (< {self.min_bytes_per_sec // 1024} KB/s for {int(self.stall_window_s)}s); check proxy or GitHub mirror."
             )
-        if self.enable_stall:
-            win_s = elapsed_s - self._win_start_s
-            if win_s >= self.stall_window_s:
-                win_bytes = self._total_bytes - self._win_start_bytes
-                if win_bytes < self.min_bytes_per_sec * win_s:
-                    raise TimeoutError(
-                        f"Download stalled (< {int(self.min_bytes_per_sec // 1024)} KB/s for {int(self.stall_window_s)}s); check proxy or GitHub mirror."
-                    )
-                self._win_start_s = elapsed_s
-                self._win_start_bytes = self._total_bytes
+            raise self._error
+
+    @contextmanager
+    def monitor(self):
+        done = threading.Event()
+        first_interval = self.remaining() if self.total_timeout is not None else 1
+
+        def check_idle():
+            interval = first_interval
+            while not done.wait(interval):
+                try:
+                    remaining = self.remaining()
+                    if self.total_timeout is not None:
+                        interval = remaining
+                except (TimeoutError, DownloadCancelled):
+                    self.transfer.interrupt()
+                    return
+
+        worker = threading.Thread(target=check_idle, daemon=True)
+        worker.start()
+        try:
+            yield
+        finally:
+            done.set()
+            worker.join()
+            self.transfer.bind(None)
+            self.record(0)
+
+
+class _WatchedHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self, watchdog):
+        super().__init__()
+        self.watchdog = watchdog
+
+    def https_open(self, req):
+        watchdog = self.watchdog
+
+        class Connection(http.client.HTTPSConnection):
+            def _tunnel(self):
+                watchdog.transfer.bind(self.sock)
+                super()._tunnel()
+
+            def connect(self):
+                http.client.HTTPConnection.connect(self)
+                self.sock = self._context.wrap_socket(
+                    self.sock, server_hostname=self._tunnel_host or self.host, do_handshake_on_connect=False,
+                )
+                watchdog.transfer.bind(self.sock)
+                watchdog.record(0)
+                self.sock.do_handshake()
+                if watchdog.total_timeout is None:
+                    self.sock.settimeout(None)
+
+        return self.do_open(Connection, req, context=self._context)
 
 
 def _read_http_response(stream, method: str, max_bytes: int, watchdog: Optional[_DownloadWatchdog] = None):
     """Parse an HTTP/1.1 response with fixed-length, chunked, or close-delimited framing."""
+    def recv(size, framing=False):
+        if watchdog is not None and watchdog.total_timeout is not None:
+            stream.settimeout(watchdog.remaining())
+        data = stream.recv(size)
+        if watchdog is not None and framing:
+            watchdog.record(0)
+        return data
+
     raw = bytearray()
     while b"\r\n\r\n" not in raw:
-        chunk = stream.recv(8192)
+        chunk = recv(8192, framing=True)
         if not chunk:
             raise OSError("Connection closed before HTTP headers completed.")
         raw.extend(chunk)
         if len(raw) > MAX_HEADER_BYTES:
             raise ValueError("HTTP response headers too large.")
-        if watchdog is not None:
-            watchdog.remaining()
     sep = raw.index(b"\r\n\r\n")
     head_bytes = bytes(raw[:sep])
     leftover = bytes(raw[sep + 4:])
@@ -819,28 +969,21 @@ def _read_http_response(stream, method: str, max_bytes: int, watchdog: Optional[
     if "chunked" in te:
         buf = bytearray(leftover)
         out = io.BytesIO()
-        if watchdog is not None and leftover:
-            watchdog.record(len(leftover))
-
         def ensure(need: int) -> None:
             while len(buf) < need:
-                c = stream.recv(16384)
+                c = recv(16384, framing=True)
                 if not c:
                     raise OSError("Truncated chunked HTTP response.")
                 buf.extend(c)
-                if watchdog is not None:
-                    watchdog.record(len(c))
 
         while True:
             while b"\r\n" not in buf:
                 if len(buf) > 4096:
                     raise ValueError("Chunk size line too long.")
-                c = stream.recv(8192)
+                c = recv(8192, framing=True)
                 if not c:
                     raise OSError("Truncated chunk size line.")
                 buf.extend(c)
-                if watchdog is not None:
-                    watchdog.record(len(c))
             idx = buf.index(b"\r\n")
             if idx > 4096:
                 raise ValueError("Chunk size line too long.")
@@ -856,10 +999,12 @@ def _read_http_response(stream, method: str, max_bytes: int, watchdog: Optional[
                 break
             available = min(chunk_len, len(buf))
             out.write(buf[:available])
+            if watchdog is not None:
+                watchdog.record(available)
             del buf[:available]
             remaining = chunk_len - available
             while remaining:
-                data = stream.recv(min(65536, remaining))
+                data = recv(min(65536, remaining))
                 if not data:
                     raise OSError("Truncated chunked HTTP response.")
                 out.write(data)
@@ -877,13 +1022,15 @@ def _read_http_response(stream, method: str, max_bytes: int, watchdog: Optional[
         expected = int(cl_str)
         if expected > max_bytes:
             raise ValueError("Response exceeds maximum allowed size.")
+        if watchdog is not None:
+            watchdog.set_length(expected)
         out = io.BytesIO()
         init_chunk = leftover[:expected]
         out.write(init_chunk)
         if watchdog is not None and init_chunk:
             watchdog.record(len(init_chunk))
         while out.tell() < expected:
-            c = stream.recv(min(65536, expected - out.tell()))
+            c = recv(min(65536, expected - out.tell()))
             if not c:
                 raise OSError("Truncated HTTP response body.")
             out.write(c)
@@ -898,7 +1045,7 @@ def _read_http_response(stream, method: str, max_bytes: int, watchdog: Optional[
     if out.tell() > max_bytes:
         raise ValueError("Response stream exceeded maximum allowed size.")
     while True:
-        c = stream.recv(65536)
+        c = recv(65536)
         if not c:
             break
         out.write(c)
@@ -932,27 +1079,47 @@ def _request_via_proxy_tunnel(
     stream = None
     try:
         raw_sock.settimeout(sock_timeout)
+        if watchdog is not None:
+            watchdog.transfer.bind(raw_sock)
+
+        def wrap_tls(ctx, sock, host):
+            tls = ctx.wrap_socket(sock, server_hostname=host, do_handshake_on_connect=False)
+            try:
+                if watchdog is not None:
+                    watchdog.transfer.bind(tls)
+                    watchdog.record(0)
+                tls.do_handshake()
+                return tls
+            except BaseException:
+                tls.close()
+                raise
+
         inner_ctx = ssl.create_default_context()
         inner_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         mode = proxy["mode"]
         if mode == "http":
             _http_connect_handshake(raw_sock, target_host, target_port)
-            stream = inner_ctx.wrap_socket(raw_sock, server_hostname=target_host)
+            stream = wrap_tls(inner_ctx, raw_sock, target_host)
         elif mode == "https":
             outer_ctx = ssl.create_default_context()
             outer_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-            outer_tls = outer_ctx.wrap_socket(raw_sock, server_hostname=proxy["host"])
+            outer_tls = wrap_tls(outer_ctx, raw_sock, proxy["host"])
             raw_sock = outer_tls
             _http_connect_handshake(outer_tls, target_host, target_port)
             stream = _MemoryBioTlsStream(outer_tls, inner_ctx, server_hostname=target_host)
         elif mode == "socks4":
             _socks4a_handshake(raw_sock, target_host, target_port)
-            stream = inner_ctx.wrap_socket(raw_sock, server_hostname=target_host)
+            stream = wrap_tls(inner_ctx, raw_sock, target_host)
         elif mode == "socks5":
             _socks5_handshake(raw_sock, target_host, target_port)
-            stream = inner_ctx.wrap_socket(raw_sock, server_hostname=target_host)
+            stream = wrap_tls(inner_ctx, raw_sock, target_host)
         else:
             raise ValueError(f"Unsupported tunnel proxy mode: {mode}")
+
+        if watchdog is not None:
+            watchdog.record(0)
+            if watchdog.total_timeout is None:
+                (raw_sock if mode == "https" else stream).settimeout(None)
 
         lines = [
             f"{method.upper()} {path_q} HTTP/1.1",
@@ -1054,6 +1221,8 @@ def _open_https_once(
 
     req = urllib.request.Request(url, method=method, headers=headers)
     handlers = [_NoRedirect]
+    if watchdog is not None:
+        handlers.append(_WatchedHTTPSHandler(watchdog))
     if eff_proxy["mode"] == "direct":
         handlers.append(urllib.request.ProxyHandler({}))
     opener = urllib.request.build_opener(*handlers)
@@ -1069,9 +1238,11 @@ def _open_https_once(
         cl = resp_headers.get("Content-Length") or resp_headers.get("content-length")
         if cl and cl.isdigit() and int(cl) > max_bytes:
             raise ValueError("Response exceeds maximum allowed size.")
+        if watchdog is not None and cl and cl.isdigit():
+            watchdog.set_length(int(cl))
         body = io.BytesIO()
         while True:
-            buf = resp.read(65536)
+            buf = resp.read1(65536)
             if not buf:
                 break
             if body.tell() + len(buf) > max_bytes:
@@ -1090,12 +1261,13 @@ def _open_https_once(
 def _http_get_bytes(
     url: str,
     max_bytes: int,
-    timeout: float = 15.0,
+    timeout: Optional[float] = 15.0,
     mirror: str = "",
     etag: str = "",
     proxy: Optional[dict] = None,
     allow_custom_origin: bool = False,
     same_host_only: bool = False,
+    transfer: Optional[UpdateTransfer] = None,
 ):
     """Fetch HTTPS resource with manual redirect validation and strict byte limit."""
     clean_mirror = sanitize_mirror(mirror)
@@ -1106,25 +1278,26 @@ def _http_get_bytes(
     req_headers = {"User-Agent": "OptiScalerNR-Launcher-Linux"}
     if etag:
         req_headers["If-None-Match"] = etag
-    watchdog = _DownloadWatchdog(timeout, enable_stall=(max_bytes > MAX_JSON_BYTES))
+    watchdog = _DownloadWatchdog(timeout, transfer)
 
     for hop in range(MAX_REDIRECTS + 1):
         watchdog.remaining()
         if same_host_only and urllib.parse.urlsplit(cur_url).hostname != initial_host:
             raise ValueError("Refusing cross-host redirect.")
-        status, resp_headers, body = _open_https_once(
-            cur_url,
-            "GET",
-            req_headers,
-            max_bytes,
-            timeout,
-            mirror_host,
-            clean_proxy,
-            allow_custom_origin=allow_custom_origin,
-            initial_host=initial_host,
-            hop=hop,
-            watchdog=watchdog,
-        )
+        with watchdog.monitor():
+            status, resp_headers, body = _open_https_once(
+                cur_url,
+                "GET",
+                req_headers,
+                max_bytes,
+                timeout if timeout is not None else 30.0,
+                mirror_host,
+                clean_proxy,
+                allow_custom_origin=allow_custom_origin,
+                initial_host=initial_host,
+                hop=hop,
+                watchdog=watchdog,
+            )
         if status in (301, 302, 303, 307, 308):
             loc = resp_headers.get("Location") or resp_headers.get("location") or ""
             if not loc:
@@ -1146,9 +1319,12 @@ def _head_releases_latest_tag(timeout: float = 10.0, mirror: str = "", proxy: Op
     clean_proxy = sanitize_proxy((proxy or {}).get("mode"), (proxy or {}).get("host"), (proxy or {}).get("port"))
     mirror_host = (urllib.parse.urlsplit(clean_mirror).hostname or "").lower() if clean_mirror else ""
     url = rewrite_github_url(RELEASES_LATEST_URL, clean_mirror)
-    status, headers, _ = _open_https_once(
-        url, "HEAD", {"User-Agent": "OptiScalerNR-Launcher-Linux"}, 0, timeout, mirror_host, clean_proxy
-    )
+    watchdog = _DownloadWatchdog(timeout)
+    with watchdog.monitor():
+        status, headers, _ = _open_https_once(
+            url, "HEAD", {"User-Agent": "OptiScalerNR-Launcher-Linux"}, 0, timeout, mirror_host, clean_proxy,
+            watchdog=watchdog,
+        )
     if status not in (301, 302, 303, 307, 308):
         return None
     loc = headers.get("Location") or headers.get("location") or ""
@@ -1524,6 +1700,7 @@ class UpdateManager:
         self._optipatcher_meta = self.cache_dir / "OptiPatcher.meta.json"
         self._presets_overlay_path = self.cache_dir / "presets-overlay.json"
         self._openrr_root = self.cache_dir / "updates" / "openrr"
+        self._opensr_root = self.cache_dir / "updates" / "opensr"
         self._camera_filters_root = self.cache_dir / "updates" / "camera-filters"
         self._dlssnr_root = self.cache_dir / "updates" / "dlssnr"
         self._rtx_mc_root = self.cache_dir / "updates" / "rtx-remix-mc"
@@ -1662,6 +1839,28 @@ class UpdateManager:
         ptr["layoutSchema"] = layout_schema
         return ptr
 
+    @staticmethod
+    def _find_opensr_stage_layout(root: Path) -> Optional[tuple[Path, Path]]:
+        asi = root / "OptiScaler/plugins/opensr-amd.asi"
+        if not asi.is_file():
+            asi = root / "opensr-amd.asi"
+        assets = root / "opensr-amd"
+        if _is_valid_pe_file(asi, bits=64) and (assets / "shaders").is_dir():
+            return asi, assets
+        return None
+
+    def active_opensr_override(self) -> Optional[dict]:
+        if not (self.pkg and self.pkg.has_opensr):
+            return None
+        ptr = self._read_active_pointer(self._opensr_root)
+        if not ptr or _superseded_by_bundled(ptr, self.pkg.opensr_version):
+            return None
+        found = self._find_opensr_stage_layout(ptr["path"])
+        if not found:
+            return None
+        ptr["asiPath"], ptr["assetsDir"] = found
+        return ptr
+
     def active_camera_filters_override(self) -> Optional[dict]:
         """Return active hot-updated CameraFilters pointer ``{path, version, sha256, ...}`` if valid & newer than bundled."""
         if not (self.pkg and self.pkg.bits == 64 and self.pkg.has_camera_filters):
@@ -1783,6 +1982,9 @@ class UpdateManager:
             "generated": str(doc.get("generated") or ""),
             "launcher": {},
         }
+        for key in ("openrr", "opensr", "cameraFilters"):
+            if key in doc:
+                out[key] = None
         launcher = doc.get("launcher")
         if isinstance(launcher, dict):
             for ch in ("stable", "prerelease"):
@@ -1844,6 +2046,26 @@ class UpdateManager:
                     "url": url,
                     "sha256": sha,
                     "minLauncherVersion": str(orr.get("minLauncherVersion") or ""),
+                }
+
+        # OpenSR component
+        osr = doc.get("opensr")
+        if isinstance(osr, dict):
+            ver = str(osr.get("version") or "").strip()
+            url = str(osr.get("url") or "")
+            sha = str(osr.get("sha256") or "").lower()
+            try:
+                ls = int(osr.get("layoutSchema", 1))
+            except (TypeError, ValueError):
+                ls = 0
+            if ver and _is_allowed_manifest_target_url("opensr", url, manifest_source_url) and _SHA256_RE.match(sha):
+                out["opensr"] = {
+                    "version": ver,
+                    "layoutSchema": ls,
+                    "updated": str(osr.get("updated") or ""),
+                    "url": url,
+                    "sha256": sha,
+                    "minLauncherVersion": str(osr.get("minLauncherVersion") or ""),
                 }
 
         # CameraFilters component
@@ -2042,6 +2264,18 @@ class UpdateManager:
             ) if (remote_orr and orr_active_ver) else None
             orr_avail = bool(orr_supported and remote_orr and orr_compat and orr_cmp is not None and orr_cmp > 0)
 
+            # OpenSR (64-bit only)
+            osr_supported = bool(self.pkg and self.pkg.bits == 64 and self.pkg.has_opensr)
+            osr_bundled = (self.pkg.opensr_version if self.pkg else "") or ""
+            osr_ov = self.active_opensr_override()
+            osr_active_ver = osr_ov["version"] if osr_ov else osr_bundled
+            remote_osr = manifest.get("opensr") if isinstance(manifest, dict) else None
+            osr_compat = self._min_version_ok((remote_osr or {}).get("minLauncherVersion") or "") and self.is_layout_schema_supported("opensr", (remote_osr or {}).get("layoutSchema", 1))
+            osr_cmp = compare_component_versions(
+                (remote_osr or {}).get("version") or "", osr_active_ver
+            ) if (remote_osr and osr_active_ver) else None
+            osr_avail = bool(osr_supported and remote_osr and osr_compat and osr_cmp is not None and osr_cmp > 0)
+
             # CameraFilters (64-bit only)
             cf_supported = bool(self.pkg and self.pkg.bits == 64 and self.pkg.has_camera_filters)
             cf_bundled = (self.pkg.camera_filters_version if self.pkg else "") or ""
@@ -2159,6 +2393,16 @@ class UpdateManager:
                         "remoteUpdated": (remote_orr.get("updated") or "") if remote_orr else "",
                         "compatible": orr_compat,
                         "updateAvailable": orr_avail,
+                    },
+                    "opensr": {
+                        "supported": osr_supported,
+                        "hasOverride": bool(osr_ov),
+                        "bundledVersion": osr_bundled,
+                        "activeVersion": osr_active_ver,
+                        "remoteVersion": (remote_osr.get("version") or "") if remote_osr else "",
+                        "remoteUpdated": (remote_osr.get("updated") or "") if remote_osr else "",
+                        "compatible": osr_compat,
+                        "updateAvailable": osr_avail,
                     },
                     "cameraFilters": {
                         "supported": cf_supported,
@@ -2524,12 +2768,14 @@ class UpdateManager:
         self,
         url: str,
         max_bytes: int,
-        timeout: float,
+        timeout: Optional[float],
         clean_mirror: str,
         clean_proxy: dict,
         allow_custom_origin: bool = False,
         same_host_only: bool = False,
+        transfer: Optional[UpdateTransfer] = None,
     ) -> bytes:
+        transfer_args = {"transfer": transfer} if transfer is not None else {}
         try:
             st, payload, _ = _http_get_bytes(
                 url,
@@ -2539,10 +2785,13 @@ class UpdateManager:
                 proxy=clean_proxy,
                 allow_custom_origin=allow_custom_origin,
                 same_host_only=same_host_only,
+                **transfer_args,
             )
             if st == 200 and payload is not None:
                 return payload
             raise RuntimeError(f"HTTP {st}")
+        except DownloadCancelled:
+            raise
         except Exception:
             if not clean_mirror:
                 raise
@@ -2554,6 +2803,7 @@ class UpdateManager:
                 proxy=clean_proxy,
                 allow_custom_origin=allow_custom_origin,
                 same_host_only=same_host_only,
+                **transfer_args,
             )
             if st == 200 and payload is not None:
                 return payload
@@ -2574,6 +2824,7 @@ class UpdateManager:
         with self._lock:
             roots = (
                 (self._openrr_root, getattr(self.pkg, "openrr_version", "") or ""),
+                (self._opensr_root, getattr(self.pkg, "opensr_version", "") or ""),
                 (self._camera_filters_root, getattr(self.pkg, "camera_filters_version", "") or ""),
                 (self._dlssnr_root, getattr(self.pkg, "upstream_version", "") or ""),
                 (self._rtx_mc_root, getattr(self.pkg, "rtx_remix_mc_version", "") or ""),
@@ -2611,9 +2862,10 @@ class UpdateManager:
         include_prerelease: bool = False,
         proxy: Optional[dict] = None,
         force_check: bool = False,
+        transfer: Optional[UpdateTransfer] = None,
     ) -> dict:
         """Download, SHA-256 verify, validate, and atomically apply a hot-update target."""
-        if target not in ("dlssnr", "openrr", "cameraFilters", "rtxRemixMc", "optipatcher", "presetsOverlay", "all"):
+        if target not in ("dlssnr", "openrr", "opensr", "cameraFilters", "rtxRemixMc", "optipatcher", "presetsOverlay", "all"):
             raise ValueError(f"Unsupported update target: {target}")
         clean_mirror = sanitize_mirror(mirror)
         clean_proxy = sanitize_proxy((proxy or {}).get("mode"), (proxy or {}).get("host"), (proxy or {}).get("port"))
@@ -2632,39 +2884,66 @@ class UpdateManager:
         )
         if should_force_check:
             checked = self.check(force=True, include_prerelease=include_prerelease, mirror=clean_mirror, proxy=clean_proxy)
+            if transfer is not None:
+                transfer.check()
             if checked.get("state") in ("offline", "error") and (
                 target == "all" or not bool(((checked.get("items") or {}).get(target) or {}).get("updateAvailable"))
             ):
                 raise RuntimeError(checked.get("error") or "Unable to reach GitHub.")
 
         if target == "all":
-            targets = ["dlssnr", "openrr", "cameraFilters", "rtxRemixMc", "presetsOverlay", "optipatcher"]
+            targets = ["dlssnr", "openrr", "opensr", "cameraFilters", "rtxRemixMc", "presetsOverlay", "optipatcher"]
         else:
             targets = [target]
         updated = []
         skipped = []
         errors = {}
+        cancelled = False
 
-        for item_key in targets:
+        for index, item_key in enumerate(targets):
             try:
-                changed = self._apply_one(item_key, clean_mirror, clean_proxy)
+                if transfer is not None:
+                    if index:
+                        transfer.begin_next_target()
+                    else:
+                        transfer.check()
+                changed = self._apply_one(item_key, clean_mirror, clean_proxy, transfer=transfer, bulk=target == "all")
                 if changed:
                     updated.append(item_key)
                 else:
                     skipped.append(item_key)
+            except DownloadCancelled:
+                cancelled = True
+                break
             except Exception as e:
                 if target != "all":
                     raise
                 errors[item_key] = str(e)
 
+        if transfer is not None:
+            try:
+                transfer.finish()
+            except DownloadCancelled:
+                cancelled = True
+
         return {
             "updated": updated,
             "skipped": skipped,
             "errors": errors,
+            **({"cancelled": True} if cancelled else {}),
             "status": self.status(include_prerelease=include_prerelease),
         }
 
-    def _apply_one(self, item_key: str, clean_mirror: str, clean_proxy: dict) -> bool:
+    def _apply_one(self, item_key: str, clean_mirror: str, clean_proxy: dict, transfer=None, *, bulk: bool = False) -> bool:
+        def download(url, max_bytes, timeout, mirror, proxy, **kwargs):
+            if transfer is not None:
+                transfer.check()
+                kwargs["transfer"] = transfer
+            data = self._download_with_fallback(url, max_bytes, timeout, mirror, proxy, **kwargs)
+            if transfer is not None:
+                transfer.check()
+            return data
+
         with self._lock:
             manifest = self._state.get("manifest") or {}
             spec = manifest.get(item_key)
@@ -2679,11 +2958,16 @@ class UpdateManager:
         if item_key == "cameraFilters" and cf_src_err and cf_cfg_src:
             raise ValueError(cf_src_err)
         if not isinstance(spec, dict):
+            if item_key in ("openrr", "opensr", "cameraFilters"):
+                if item_key in manifest:
+                    raise ValueError(f"Invalid manifest entry for {item_key}.")
+                if bulk:
+                    return False
             raise ValueError(f"No manifest entry for {item_key}. Check for updates first.")
         if not self._min_version_ok(spec.get("minLauncherVersion") or ""):
             raise ValueError(f"{item_key} requires launcher >= {spec['minLauncherVersion']}.")
 
-        if item_key in ("openrr", "cameraFilters", "dlssnr", "rtxRemixMc") and not self.is_layout_schema_supported(item_key, spec.get("layoutSchema", 1)):
+        if item_key in ("openrr", "opensr", "cameraFilters", "dlssnr", "rtxRemixMc") and not self.is_layout_schema_supported(item_key, spec.get("layoutSchema", 1)):
             raise ValueError(f"{item_key} layoutSchema {spec.get('layoutSchema')} is not supported by this launcher; please update the launcher first.")
 
         if item_key == "optipatcher":
@@ -2709,8 +2993,8 @@ class UpdateManager:
                 spec, active_op, op_meta_updated
             ):
                 return False
-            data = self._download_with_fallback(
-                url, MAX_ASI_BYTES, 25.0, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
+            data = download(
+                url, MAX_ASI_BYTES, None, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
             )
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if actual_sha != expected_sha:
@@ -2718,6 +3002,7 @@ class UpdateManager:
             if not is_valid_asi_pe64(data):
                 raise ValueError("Downloaded OptiPatcher.asi failed 64-bit DLL PE validation.")
             with self._lock:
+                _begin_update_commit(transfer)
                 _atomic_write_bytes(self._optipatcher_path, data)
                 meta = {
                     "sha256": actual_sha,
@@ -2748,7 +3033,7 @@ class UpdateManager:
                     pass
             if int(spec.get("revision") or 0) <= active_rev:
                 return False
-            data = self._download_with_fallback(
+            data = download(
                 url, MAX_JSON_BYTES, 15.0, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
             )
             actual_sha = hashlib.sha256(data).hexdigest().lower()
@@ -2760,6 +3045,7 @@ class UpdateManager:
             if int(doc.get("revision") or 0) <= presets_mod.BASE_REVISION and not (doc.get("presets") or []):
                 return False
             with self._lock:
+                _begin_update_commit(transfer)
                 _atomic_write_bytes(self._presets_overlay_path, data)
             return True
 
@@ -2775,13 +3061,33 @@ class UpdateManager:
             expected_sha = str(spec.get("sha256") or "").lower()
             if not _is_allowed_manifest_target_url("openrr", url, manifest_url) or not _SHA256_RE.match(expected_sha):
                 raise ValueError("Invalid OpenRR manifest entry.")
-            data = self._download_with_fallback(
-                url, MAX_COMPONENT_ARCHIVE_BYTES, 180.0, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
+            data = download(
+                url, MAX_COMPONENT_ARCHIVE_BYTES, None, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
             )
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if actual_sha != expected_sha:
                 raise ValueError("OpenRR archive SHA-256 mismatch.")
-            return self._stage_openrr_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""))
+            return self._stage_openrr_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""), transfer=transfer)
+
+        if item_key == "opensr":
+            if not (self.pkg and self.pkg.bits == 64 and self.pkg.has_opensr):
+                return False
+            remote_ver = str(spec.get("version") or "").strip()
+            cur_ov = self.active_opensr_override()
+            cur_ver = cur_ov["version"] if cur_ov else (self.pkg.opensr_version or "")
+            if cur_ver and (compare_component_versions(remote_ver, cur_ver) or 0) <= 0:
+                return False
+            url = str(spec.get("url") or "")
+            expected_sha = str(spec.get("sha256") or "").lower()
+            if not _is_allowed_manifest_target_url("opensr", url, manifest_url) or not _SHA256_RE.match(expected_sha):
+                raise ValueError("Invalid OpenSR manifest entry.")
+            data = download(
+                url, MAX_COMPONENT_ARCHIVE_BYTES, None, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
+            )
+            actual_sha = hashlib.sha256(data).hexdigest().lower()
+            if actual_sha != expected_sha:
+                raise ValueError("OpenSR archive SHA-256 mismatch.")
+            return self._stage_opensr_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""), transfer=transfer)
 
         if item_key == "cameraFilters":
             if not (self.pkg and self.pkg.bits == 64 and self.pkg.has_camera_filters):
@@ -2804,14 +3110,14 @@ class UpdateManager:
                 not _SHA256_RE.match(expected_sha) if has_sha else not is_direct
             ):
                 raise ValueError("Invalid CameraFilters manifest entry.")
-            data = self._download_with_fallback(
-                url, MAX_COMPONENT_ARCHIVE_BYTES, 90.0, "" if is_direct else clean_mirror, clean_proxy,
+            data = download(
+                url, MAX_COMPONENT_ARCHIVE_BYTES, None, "" if is_direct else clean_mirror, clean_proxy,
                 allow_custom_origin=is_direct or is_custom_manifest, same_host_only=not has_sha,
             )
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if has_sha and actual_sha != expected_sha:
                 raise ValueError("CameraFilters archive SHA-256 mismatch.")
-            return self._stage_camera_filters_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""), source=spec_source)
+            return self._stage_camera_filters_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""), source=spec_source, transfer=transfer)
 
         if item_key == "rtxRemixMc":
             if not (self.pkg and self.pkg.bits == 64 and self.pkg.has_rtx_remix_mc):
@@ -2825,13 +3131,13 @@ class UpdateManager:
             expected_sha = str(spec.get("sha256") or "").lower()
             if not _is_allowed_manifest_target_url("rtxRemixMc", url, manifest_url) or not _SHA256_RE.match(expected_sha):
                 raise ValueError("Invalid RTX Remix Minecraft manifest entry.")
-            data = self._download_with_fallback(
-                url, MAX_COMPONENT_ARCHIVE_BYTES, 90.0, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
+            data = download(
+                url, MAX_COMPONENT_ARCHIVE_BYTES, None, clean_mirror, clean_proxy, allow_custom_origin=is_custom_manifest
             )
             actual_sha = hashlib.sha256(data).hexdigest().lower()
             if actual_sha != expected_sha:
                 raise ValueError("RTX Remix Minecraft archive SHA-256 mismatch.")
-            return self._stage_rtx_mc_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""))
+            return self._stage_rtx_mc_archive(data, remote_ver, actual_sha, str(spec.get("updated") or ""), transfer=transfer)
 
         if item_key == "dlssnr":
             if not (self.pkg and self.pkg.ok):
@@ -2848,6 +3154,11 @@ class UpdateManager:
             prefix = "linux64" if self.pkg.bits == 64 else "linux32"
             is_direct = bool(spec_source)
             url_ref = resolve_component_repo_url("dlssnr", spec_source) if is_direct else manifest_url
+            activation_started = False
+
+            def before_activation():
+                nonlocal activation_started
+                activation_started = True
 
             def apply_asset(asset):
                 url = str(spec.get(asset + "Url") or "")
@@ -2856,8 +3167,8 @@ class UpdateManager:
                     not _SHA256_RE.match(expected_sha) if expected_sha else not is_direct
                 ):
                     raise ValueError("Invalid DLSSNR-AMD manifest entry for this architecture.")
-                data = self._download_with_fallback(
-                    url, MAX_DLSSNR_ARCHIVE_BYTES, 420.0, "" if is_direct else clean_mirror, clean_proxy,
+                data = download(
+                    url, MAX_DLSSNR_ARCHIVE_BYTES, None, "" if is_direct else clean_mirror, clean_proxy,
                     allow_custom_origin=is_direct or is_custom_manifest, same_host_only=not expected_sha,
                 )
                 actual_sha = hashlib.sha256(data).hexdigest()
@@ -2865,12 +3176,13 @@ class UpdateManager:
                     raise ValueError("DLSSNR-AMD archive SHA-256 mismatch.")
                 return self._stage_dlssnr_archive(
                     data, remote_ver, actual_sha, str(spec.get("updated") or ""), source=spec_source,
+                    transfer=transfer, before_activation=before_activation,
                 )
 
             try:
                 return apply_asset(prefix)
             except (ValueError, OSError, RuntimeError, tarfile.TarError):
-                if not is_direct or not spec.get(prefix + "FallbackUrl"):
+                if activation_started or not is_direct or not spec.get(prefix + "FallbackUrl"):
                     raise
             return apply_asset(prefix + "Fallback")
 
@@ -2879,6 +3191,7 @@ class UpdateManager:
     SUPPORTED_LAYOUT_SCHEMAS = {
         "dlssnr": (1, 2),
         "openrr": (1, 2),
+        "opensr": (1,),
         "cameraFilters": (1,),
         "rtxRemixMc": (1,),
     }
@@ -2917,7 +3230,7 @@ class UpdateManager:
         if min_ver and not self._min_version_ok(min_ver):
             raise ValueError(f"{component} archive requires launcher >= {min_ver}.")
 
-    def _stage_rtx_mc_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str) -> bool:
+    def _stage_rtx_mc_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str, transfer=None) -> bool:
         sha12 = sha256_hex[:12]
         self._rtx_mc_root.mkdir(parents=True, exist_ok=True)
         stage = self._rtx_mc_root / f".stage-{sha12}-{secrets.token_hex(4)}"
@@ -2931,6 +3244,7 @@ class UpdateManager:
             if not _is_valid_pe_file(dll, bits=64):
                 raise ValueError("RTX Remix Minecraft archive missing valid 64-bit remixbridge.dll.")
             with self._lock:
+                _begin_update_commit(transfer)
                 if final_dir.exists():
                     shutil.rmtree(final_dir)
                 os.replace(stage, final_dir)
@@ -2951,7 +3265,7 @@ class UpdateManager:
             shutil.rmtree(stage, ignore_errors=True)
             raise
 
-    def _stage_openrr_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str) -> bool:
+    def _stage_openrr_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str, transfer=None) -> bool:
         sha12 = sha256_hex[:12]
         self._openrr_root.mkdir(parents=True, exist_ok=True)
         stage = self._openrr_root / f".stage-{sha12}-{secrets.token_hex(4)}"
@@ -2972,6 +3286,7 @@ class UpdateManager:
             if compat_schema == 2 and found[3] != 2:
                 raise ValueError("OtterRR layoutSchema 2 archive missing OtterRR.asi + OtterRR/.")
             with self._lock:
+                _begin_update_commit(transfer)
                 if final_dir.exists():
                     shutil.rmtree(final_dir)
                 os.replace(stage, final_dir)
@@ -2992,7 +3307,39 @@ class UpdateManager:
             shutil.rmtree(stage, ignore_errors=True)
             raise
 
-    def _stage_camera_filters_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str, source: str = "") -> bool:
+    def _stage_opensr_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str, transfer=None) -> bool:
+        sha12 = sha256_hex[:12]
+        self._opensr_root.mkdir(parents=True, exist_ok=True)
+        stage = self._opensr_root / f".stage-{sha12}-{secrets.token_hex(4)}"
+        final_dir = self._opensr_root / sha12
+        try:
+            safe_extract_zip(zip_bytes, stage, strip_single_root=False)
+            self._verify_archive_compat(stage, "opensr")
+            if not self._find_opensr_stage_layout(stage):
+                raise ValueError("OpenSR archive missing valid 64-bit opensr-amd.asi or shaders.")
+            with self._lock:
+                _begin_update_commit(transfer)
+                if final_dir.exists():
+                    shutil.rmtree(final_dir)
+                os.replace(stage, final_dir)
+                ptr = {
+                    "dir": sha12,
+                    "version": version,
+                    "sha256": sha256_hex,
+                    "updated": updated,
+                    "installedAt": int(time.time()),
+                }
+                _atomic_write_bytes(
+                    self._opensr_root / "active.json",
+                    (json.dumps(ptr, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+                )
+                self._prune_old_dirs(self._opensr_root, sha12)
+            return True
+        except BaseException:
+            shutil.rmtree(stage, ignore_errors=True)
+            raise
+
+    def _stage_camera_filters_archive(self, zip_bytes: bytes, version: str, sha256_hex: str, updated: str, source: str = "", transfer=None) -> bool:
         sha12 = sha256_hex[:12]
         self._camera_filters_root.mkdir(parents=True, exist_ok=True)
         stage = self._camera_filters_root / f".stage-{sha12}-{secrets.token_hex(4)}"
@@ -3008,6 +3355,7 @@ class UpdateManager:
             if not _is_valid_pe_file(asi, bits=64):
                 raise ValueError("CameraFilters archive missing valid 64-bit CameraFilters.asi.")
             with self._lock:
+                _begin_update_commit(transfer)
                 if final_dir.exists():
                     shutil.rmtree(final_dir)
                 os.replace(stage, final_dir)
@@ -3030,7 +3378,10 @@ class UpdateManager:
             shutil.rmtree(stage, ignore_errors=True)
             raise
 
-    def _stage_dlssnr_archive(self, tgz_bytes: bytes, version: str, sha256_hex: str, updated: str, source: str = "") -> bool:
+    def _stage_dlssnr_archive(
+        self, tgz_bytes: bytes, version: str, sha256_hex: str, updated: str, source: str = "",
+        transfer=None, before_activation=None,
+    ) -> bool:
         sha12 = sha256_hex[:12]
         self._dlssnr_root.mkdir(parents=True, exist_ok=True)
         stage = self._dlssnr_root / f".stage-{sha12}-{secrets.token_hex(4)}"
@@ -3087,6 +3438,9 @@ class UpdateManager:
                     os.chmod(p, 0o755)
 
             with self._lock:
+                _begin_update_commit(transfer)
+                if before_activation is not None:
+                    before_activation()
                 if final_dir.exists():
                     shutil.rmtree(final_dir)
                 os.replace(stage, final_dir)
@@ -3152,6 +3506,7 @@ class UpdateManager:
         include_prerelease: bool = False,
         mirror: str = "",
         proxy: Optional[dict] = None,
+        transfer: Optional[UpdateTransfer] = None,
     ) -> dict:
         """Download, verify, and atomically swap Linux launcher files (NEVER touches upstream ``install.sh``)."""
         if not (self.pkg and self.pkg.ok and self.pkg.root and (self.pkg.root / "launcher").is_dir()):
@@ -3188,13 +3543,16 @@ class UpdateManager:
         if not _is_allowed_manifest_target_url("launcherArchive", url) or not _SHA256_RE.match(expected_sha):
             raise ValueError("Invalid launcher self-update manifest entry.")
 
-        data = self._download_with_fallback(url, MAX_LAUNCHER_ARCHIVE_BYTES, 90.0, clean_mirror, clean_proxy)
+        transfer_args = {"transfer": transfer} if transfer is not None else {}
+        data = self._download_with_fallback(url, MAX_LAUNCHER_ARCHIVE_BYTES, None, clean_mirror, clean_proxy, **transfer_args)
         actual_sha = hashlib.sha256(data).hexdigest().lower()
         if actual_sha != expected_sha:
             raise ValueError("Launcher update archive SHA-256 mismatch.")
-        return self.apply_launcher_tarball(data, launcher_info["latest"])
+        if transfer is not None:
+            transfer.check()
+        return self.apply_launcher_tarball(data, launcher_info["latest"], transfer=transfer)
 
-    def apply_launcher_tarball(self, tgz_bytes: bytes, new_version: str) -> dict:
+    def apply_launcher_tarball(self, tgz_bytes: bytes, new_version: str, transfer=None) -> dict:
         """Atomically stage and swap a verified Linux launcher update tarball with full rollback on error."""
         root = self.pkg.root
         if not root or not (root / "launcher").is_dir():
@@ -3222,6 +3580,13 @@ class UpdateManager:
                 cwd=stage, check=True, timeout=30, capture_output=True,
             )
 
+            _begin_update_commit(transfer)
+            return self._swap_launcher_stage(root, stage, backup, new_version)
+        finally:
+            shutil.rmtree(stage, ignore_errors=True)
+
+    def _swap_launcher_stage(self, root, stage, backup, new_version):
+        try:
             # Backup current launcher/ and root scripts
             backup.mkdir(parents=True, exist_ok=True)
             for fn in _LAUNCHER_ROOT_FILES:
@@ -3262,8 +3627,6 @@ class UpdateManager:
             else:
                 shutil.rmtree(backup, ignore_errors=True)
             raise
-        finally:
-            shutil.rmtree(stage, ignore_errors=True)
 
     @staticmethod
     def restore_launcher_backup(root: Path, name: str) -> None:
@@ -3288,7 +3651,7 @@ class UpdateManager:
 
     def reset(self, target: str, include_prerelease: bool = False) -> dict:
         """Remove a cached hot-update override and fall back to the bundled copy."""
-        if target not in ("dlssnr", "openrr", "cameraFilters", "rtxRemixMc", "optipatcher", "presetsOverlay"):
+        if target not in ("dlssnr", "openrr", "opensr", "cameraFilters", "rtxRemixMc", "optipatcher", "presetsOverlay"):
             raise ValueError(f"Unsupported reset target: {target}")
         with self._lock:
             if target == "optipatcher":
@@ -3306,6 +3669,8 @@ class UpdateManager:
                     pass
             elif target == "openrr":
                 shutil.rmtree(self._openrr_root, ignore_errors=True)
+            elif target == "opensr":
+                shutil.rmtree(self._opensr_root, ignore_errors=True)
             elif target == "cameraFilters":
                 shutil.rmtree(self._camera_filters_root, ignore_errors=True)
             elif target == "rtxRemixMc":

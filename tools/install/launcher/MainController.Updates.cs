@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -36,9 +37,14 @@ namespace OptScalerNR.Launcher
 
         bool _updatesChecking;
         string _updatesBusyTarget = "";
+        CancellationTokenSource _updateCancellation;
+        readonly object _updateCommitLock = new object();
+        volatile bool _updateCommitting;
         string _updatesActiveItem = "";
         long _updatesDlReceived;
         long _updatesDlTotal = -1;
+        string _updatesDlStageZh = "";
+        string _updatesDlStageEn = "";
         string _updatesInlineError = "";
         bool _updatesAlertsOpen;
         bool _updatesMirrorOpen;
@@ -50,7 +56,7 @@ namespace OptScalerNR.Launcher
 
         static readonly string[] ProxyModeKeys = new[] { "system", "direct", "http", "https", "socks4", "socks5" };
         static readonly string[] DlssnrSourceKeys = new[] { "", "gitlab", "custom" };
-        static readonly string[] CfSourceKeys = new[] { "", "upstream", "custom" };
+        static readonly string[] CfSourceKeys = new[] { "", "custom" };
 
         Button _updateAvailablePill;
         Button _mochiUpdatePill, _openRrUpdatePill, _openSrUpdatePill, _cameraFiltersUpdatePill, _rtxMcUpdatePill, _optiPatcherUpdatePill, _presetUpdatePill;
@@ -112,16 +118,8 @@ namespace OptScalerNR.Launcher
         string GetLauncherProductVersion()
         {
             if (!string.IsNullOrEmpty(_productVersion)) return _productVersion.Trim().TrimStart('v', 'V');
-            try
-            {
-                var attrs = System.Reflection.Assembly.GetExecutingAssembly().GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false);
-                if (attrs != null && attrs.Length > 0)
-                {
-                    var iv = ((System.Reflection.AssemblyInformationalVersionAttribute)attrs[0]).InformationalVersion;
-                    if (!string.IsNullOrEmpty(iv)) return iv.Trim().TrimStart('v', 'V');
-                }
-            }
-            catch { }
+            var asmVer = ReadAssemblyInformationalVersion();
+            if (!string.IsNullOrEmpty(asmVer)) return asmVer;
             return "2.1.1";
         }
 
@@ -433,8 +431,7 @@ namespace OptScalerNR.Launcher
             {
                 var labels = new[]
                 {
-                    L("默认（随清单）", "Default (Manifest)"),
-                    L("上游 D-PhoebeFOX", "Upstream D-PhoebeFOX"),
+                    L("默认（D-PhoebeFOX）", "Default (D-PhoebeFOX)"),
                     L("自定义仓库 URL", "Custom repo URL")
                 };
                 _updatesCfSourceCombo.Items.Clear();
@@ -475,8 +472,8 @@ namespace OptScalerNR.Launcher
                 ? LauncherUpdateManager.ResolveComponentRepoUrl("cameraFilters", _cameraFiltersUpdateSource)
                 : (_cameraFiltersUpdateSource ?? "");
             var cfKey = "";
-            if (string.Equals(cfDisplay, "upstream", StringComparison.OrdinalIgnoreCase)) cfKey = "upstream";
-            else if (!string.IsNullOrEmpty(cfDisplay)) cfKey = "custom";
+            if (!string.IsNullOrEmpty(cfDisplay) && !string.Equals(cfDisplay, "upstream", StringComparison.OrdinalIgnoreCase))
+                cfKey = "custom";
             PopulateCfSourceCombo(cfKey);
             if (_updatesCfSourceBox != null) _updatesCfSourceBox.Text = cfKey == "custom" ? cfDisplay : "";
             if (_updatesCfSourceCustomRow != null) _updatesCfSourceCustomRow.Visibility = cfKey == "custom" ? Visibility.Visible : Visibility.Collapsed;
@@ -654,6 +651,8 @@ namespace OptScalerNR.Launcher
                 nextManifest = LauncherUpdateManager.SanitizeManifestUrl(rawManifest);
                 nextDnr = LauncherUpdateManager.SanitizeComponentSource("dlssnr", rawDnr);
                 nextCf = LauncherUpdateManager.SanitizeComponentSource("cameraFilters", rawCf);
+                if (string.Equals(nextCf, "upstream", StringComparison.OrdinalIgnoreCase))
+                    nextCf = "";
             }
             catch (Exception ex)
             {
@@ -733,6 +732,7 @@ namespace OptScalerNR.Launcher
 
         void OnLauncherUpdateCtaClick()
         {
+            if (CancelUpdate("launcher")) return;
             var snap = _lastUpdateSnapshot;
             if (snap != null && snap.LauncherCanSelfUpdate)
                 RunLauncherSelfUpdateAsync();
@@ -749,6 +749,21 @@ namespace OptScalerNR.Launcher
                 if (!string.IsNullOrEmpty(itemKey) && !string.Equals(_updatesActiveItem, itemKey, StringComparison.Ordinal)) return;
                 _updatesDlReceived = received;
                 _updatesDlTotal = total;
+                RefreshUpdatesUi();
+            }));
+        }
+
+        void ReportUpdateDownloadStage(string itemKey, string stageZh, string stageEn)
+        {
+            if (_window.Dispatcher.HasShutdownStarted) return;
+            _window.Dispatcher.BeginInvoke(new Action(delegate
+            {
+                if (_window.Dispatcher.HasShutdownStarted || string.IsNullOrEmpty(_updatesBusyTarget)) return;
+                if (!string.IsNullOrEmpty(itemKey) && !string.Equals(_updatesActiveItem, itemKey, StringComparison.Ordinal)) return;
+                _updatesDlStageZh = stageZh ?? "";
+                _updatesDlStageEn = stageEn ?? "";
+                _updatesDlReceived = 0;
+                _updatesDlTotal = -1;
                 RefreshUpdatesUi();
             }));
         }
@@ -770,33 +785,72 @@ namespace OptScalerNR.Launcher
 
         string FormatDownloadProgressMeta(bool zh)
         {
+            var stage = zh ? _updatesDlStageZh : _updatesDlStageEn;
+            var stagePrefix = string.IsNullOrEmpty(stage) ? "" : (stage + " · ");
             if (_updatesDlTotal > 0 && _updatesDlReceived > 0)
             {
                 var pct = (int)Math.Min(100, (_updatesDlReceived * 100L) / _updatesDlTotal);
                 var gotMb = (_updatesDlReceived / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture);
                 var totMb = (_updatesDlTotal / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture);
                 return zh
-                    ? ("正在下载 " + pct.ToString(CultureInfo.InvariantCulture) + "% (" + gotMb + " / " + totMb + " MB)…")
-                    : ("Downloading " + pct.ToString(CultureInfo.InvariantCulture) + "% (" + gotMb + " / " + totMb + " MB)…");
+                    ? ("正在下载 " + stagePrefix + pct.ToString(CultureInfo.InvariantCulture) + "% (" + gotMb + " / " + totMb + " MB)…")
+                    : ("Downloading " + stagePrefix + pct.ToString(CultureInfo.InvariantCulture) + "% (" + gotMb + " / " + totMb + " MB)…");
             }
             if (_updatesDlReceived > 0)
             {
                 var gotMb = (_updatesDlReceived / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture);
-                return zh ? ("正在下载 " + gotMb + " MB…") : ("Downloading " + gotMb + " MB…");
+                return zh ? ("正在下载 " + stagePrefix + gotMb + " MB…") : ("Downloading " + stagePrefix + gotMb + " MB…");
             }
+            if (!string.IsNullOrEmpty(stage))
+                return zh ? ("正在连接并下载 " + stage + "…") : ("Connecting & downloading " + stage + "…");
             return zh ? "正在连接并下载…" : "Connecting & downloading…";
+        }
+
+        bool CanCancelUpdate(string target)
+        {
+            return _updatesBusyTarget == target && !_updateCommitting && _updateCancellation != null && !_updateCancellation.IsCancellationRequested;
+        }
+
+        bool CancelUpdate(string target)
+        {
+            lock (_updateCommitLock)
+            {
+                if (!CanCancelUpdate(target)) return false;
+                _updateCancellation.Cancel();
+            }
+            RefreshUpdatesUi();
+            return true;
+        }
+
+        void BeginUpdateCommit()
+        {
+            lock (_updateCommitLock)
+            {
+                _updateCancellation.Token.ThrowIfCancellationRequested();
+                _updateCommitting = true;
+            }
+            if (!_window.Dispatcher.HasShutdownStarted)
+                _window.Dispatcher.BeginInvoke(new Action(RefreshUpdatesUi));
+        }
+
+        void ReportUpdateCancelled()
+        {
+            if (_window.Dispatcher.HasShutdownStarted) return;
+            SetStatus("已取消更新下载。", "Update download cancelled.");
+            AppendLog(L("已取消更新下载。", "Update download cancelled."));
         }
 
         string BusyButtonLabel(string targetKey, bool available, bool zh)
         {
-            var isRowBusy = _updatesBusyTarget == targetKey || _updatesBusyTarget == "all";
-            if (!isRowBusy) return available ? L("更新", "Update") : L("检查", "Check");
-            if (_updatesActiveItem == targetKey)
+            if (_updatesBusyTarget == targetKey)
+                return _updateCancellation != null && !_updateCommitting ? L("取消", "Cancel") : L("更新中…", "Updating…");
+            if (_updatesBusyTarget == "all")
             {
-                var sh = FormatDownloadProgressShort(zh);
-                if (!string.IsNullOrEmpty(sh)) return L("下载 ", "DL ") + sh;
+                var progress = _updatesActiveItem == targetKey ? FormatDownloadProgressShort(zh) : "";
+                if (!string.IsNullOrEmpty(progress)) return L("下载 ", "DL ") + progress;
+                return L("更新中…", "Updating…");
             }
-            return L("更新中…", "Updating…");
+            return available ? L("更新", "Update") : L("检查", "Check");
         }
 
         async void RunLauncherSelfUpdateAsync()
@@ -804,9 +858,12 @@ namespace OptScalerNR.Launcher
             if (_updates == null || _updatesChecking || !string.IsNullOrEmpty(_updatesBusyTarget) || _writeBusy) return;
             if (_session != null && _session.IsRunning && !_session.CanKill) return;
             _updatesBusyTarget = "launcher";
+            _updateCancellation = new CancellationTokenSource();
             _updatesActiveItem = "launcher";
             _updatesDlReceived = 0;
             _updatesDlTotal = -1;
+            _updatesDlStageZh = "";
+            _updatesDlStageEn = "";
             _updatesInlineError = "";
             RefreshUpdatesUi();
             SetStatus("正在下载并校验启动器更新…", "Downloading and verifying launcher update…");
@@ -828,12 +885,17 @@ namespace OptScalerNR.Launcher
                             }
                         }));
                     },
-                    delegate(long got, long tot) { ReportUpdateDownloadProgress("launcher", got, tot); });
+                    delegate(long got, long tot) { ReportUpdateDownloadProgress("launcher", got, tot); },
+                    _updateCancellation.Token, BeginUpdateCommit);
                 if (!_window.Dispatcher.HasShutdownStarted)
                 {
                     SetStatus("启动器更新完成，正在重启…", "Launcher updated. Restarting…");
                     Application.Current.Shutdown();
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                ReportUpdateCancelled();
             }
             catch (UnauthorizedAccessException)
             {
@@ -854,10 +916,15 @@ namespace OptScalerNR.Launcher
             }
             finally
             {
+                _updateCancellation.Dispose();
+                _updateCancellation = null;
+                _updateCommitting = false;
                 _updatesBusyTarget = "";
                 _updatesActiveItem = "";
                 _updatesDlReceived = 0;
                 _updatesDlTotal = -1;
+                _updatesDlStageZh = "";
+                _updatesDlStageEn = "";
                 if (!_window.Dispatcher.HasShutdownStarted) RefreshUpdatesUi();
             }
         }
@@ -977,12 +1044,17 @@ namespace OptScalerNR.Launcher
 
         async void RunApplyUpdateAsync(string target)
         {
+            if (CancelUpdate(target)) return;
             if (_updates == null || _updatesChecking || !string.IsNullOrEmpty(_updatesBusyTarget) || _writeBusy) return;
             var forceCheck = ShouldForceCheckOnRowAction(_lastUpdateSnapshot, target);
             _updatesBusyTarget = target;
+            _updateCancellation = new CancellationTokenSource();
+            var cancellation = _updateCancellation.Token;
             _updatesActiveItem = target == "all" ? "" : target;
             _updatesDlReceived = 0;
             _updatesDlTotal = -1;
+            _updatesDlStageZh = "";
+            _updatesDlStageEn = "";
             _updatesInlineError = "";
             RefreshUpdatesUi();
             try
@@ -991,6 +1063,7 @@ namespace OptScalerNR.Launcher
                 var snapAfterCheck = await _updates.CheckAsync(forceCheck, EffectiveIncludePrerelease, _githubMirror, _packageRoot, _recommendations, proxy);
                 if (_window.Dispatcher.HasShutdownStarted) return;
                 _lastUpdateSnapshot = snapAfterCheck;
+                cancellation.ThrowIfCancellationRequested();
                 if (forceCheck &&
                     (snapAfterCheck.State == "offline" || snapAfterCheck.State == "error") &&
                     (target == "all" || !IsTargetUpdateAvailable(snapAfterCheck, target)))
@@ -1013,19 +1086,28 @@ namespace OptScalerNR.Launcher
                     bool hitReadOnly = false;
                     for (var i = 0; i < targets.Length; i++)
                     {
+                        _updateCommitting = false;
                         var curTarget = targets[i];
                         _updatesActiveItem = curTarget;
                         _updatesDlReceived = 0;
                         _updatesDlTotal = -1;
+                        _updatesDlStageZh = "";
+                        _updatesDlStageEn = "";
                         if (!_window.Dispatcher.HasShutdownStarted) RefreshUpdatesUi();
                         try
                         {
                             if (await _updates.ApplyTargetAsync(curTarget, _githubMirror, _packageRoot, _recommendations, proxy,
-                                delegate(long got, long tot) { ReportUpdateDownloadProgress(curTarget, got, tot); }))
+                                delegate(long got, long tot) { ReportUpdateDownloadProgress(curTarget, got, tot); }, cancellation, BeginUpdateCommit,
+                                delegate(string sz, string se) { ReportUpdateDownloadStage(curTarget, sz, se); }))
                             {
                                 applied++;
                                 if (curTarget == "redrt") TrySyncInstalledRedRtAfterUpdate();
                             }
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            if (applied > 0) OnHotUpdateStateChanged();
+                            throw;
                         }
                         catch (UnauthorizedAccessException)
                         {
@@ -1060,7 +1142,8 @@ namespace OptScalerNR.Launcher
                 else
                 {
                     var changed = await _updates.ApplyTargetAsync(target, _githubMirror, _packageRoot, _recommendations, proxy,
-                        delegate(long got, long tot) { ReportUpdateDownloadProgress(target, got, tot); });
+                        delegate(long got, long tot) { ReportUpdateDownloadProgress(target, got, tot); }, cancellation, BeginUpdateCommit,
+                        delegate(string sz, string se) { ReportUpdateDownloadStage(target, sz, se); });
                     if (target == "redrt" && changed) TrySyncInstalledRedRtAfterUpdate();
                     if (target == "launcherOverrides" && _recommendations != null)
                     {
@@ -1079,6 +1162,10 @@ namespace OptScalerNR.Launcher
                         SetStatus("当前已是最新版本。", "Already up to date.");
                 }
             }
+            catch (OperationCanceledException)
+            {
+                ReportUpdateCancelled();
+            }
             catch (UnauthorizedAccessException)
             {
                 if (!_window.Dispatcher.HasShutdownStarted)
@@ -1094,10 +1181,15 @@ namespace OptScalerNR.Launcher
             }
             finally
             {
+                _updateCancellation.Dispose();
+                _updateCancellation = null;
+                _updateCommitting = false;
                 _updatesBusyTarget = "";
                 _updatesActiveItem = "";
                 _updatesDlReceived = 0;
                 _updatesDlTotal = -1;
+                _updatesDlStageZh = "";
+                _updatesDlStageEn = "";
                 if (!_window.Dispatcher.HasShutdownStarted)
                 {
                     _lastUpdateSnapshot = _updates.GetSnapshot(EffectiveIncludePrerelease, _packageRoot, _recommendations);
@@ -1419,14 +1511,15 @@ namespace OptScalerNR.Launcher
                 (snap.OptiPatcherUpdateAvailable ? 1 : 0);
 
             var showCta = snap.LauncherUpdateAvailable && !string.IsNullOrEmpty(snap.LauncherLatestVersion);
+            var busySelf = _updatesBusyTarget == "launcher";
 
             if (_updatesAllButton != null)
             {
                 var allBase = L("全部更新", "Update all");
                 _updatesAllButton.Content = _updatesBusyTarget == "all"
-                    ? L("更新中…", "Updating…")
+                    ? L("取消", "Cancel")
                     : (availCount > 0 ? allBase + " (" + availCount.ToString(CultureInfo.InvariantCulture) + ")" : allBase);
-                _updatesAllButton.IsEnabled = !disabled;
+                _updatesAllButton.IsEnabled = !disabled || CanCancelUpdate("all");
                 if (!showCta && availCount > 0)
                 {
                     _updatesAllButton.Background = LauncherTheme.Brush("ThemeInk");
@@ -1493,13 +1586,16 @@ namespace OptScalerNR.Launcher
                     _updatesStatusText.Foreground = LauncherTheme.Brush("ThemeMuted");
                     _updatesStatusText.Text = L("检查中…", "Checking…");
                 }
-                else if (showCta)
+                else if (busySelf || showCta)
                 {
                     showDot = true;
                     _updatesStatusBadge.Background = LauncherTheme.Brush("ThemeSubtle");
                     _updatesStatusBadge.BorderBrush = LauncherTheme.Brush("ThemeBorder");
                     _updatesStatusText.Foreground = LauncherTheme.Brush("ThemeInk");
-                    _updatesStatusText.Text = "v" + snap.LauncherLatestVersion;
+                    var progress = busySelf ? FormatDownloadProgressShort(zh) : "";
+                    _updatesStatusText.Text = busySelf
+                        ? (string.IsNullOrEmpty(progress) ? L("正在下载…", "Downloading…") : L("下载 ", "DL ") + progress)
+                        : "v" + snap.LauncherLatestVersion;
                 }
                 else if (snap.State == "offline" || snap.State == "error")
                 {
@@ -1553,13 +1649,11 @@ namespace OptScalerNR.Launcher
             // Solo Monochrome Ink primary CTA in Zone 1
             if (_updatesDownloadButton != null)
             {
-                var busySelf = _updatesBusyTarget == "launcher";
-                var selfSh = busySelf ? FormatDownloadProgressShort(zh) : "";
                 _updatesDownloadButton.Content = busySelf
-                    ? (string.IsNullOrEmpty(selfSh) ? L("更新中…", "Updating…") : L("下载 ", "DL ") + selfSh)
+                    ? BusyButtonLabel("launcher", showCta, zh)
                     : (snap.LauncherCanSelfUpdate ? L("立即更新", "Update now") : L("前往下载", "Download"));
-                _updatesDownloadButton.Visibility = showCta ? Visibility.Visible : Visibility.Collapsed;
-                _updatesDownloadButton.IsEnabled = !disabled;
+                _updatesDownloadButton.Visibility = busySelf || showCta ? Visibility.Visible : Visibility.Collapsed;
+                _updatesDownloadButton.IsEnabled = !disabled || CanCancelUpdate("launcher");
             }
             if (_updatesErrorBanner != null && _updatesErrorText != null)
             {
@@ -1597,7 +1691,7 @@ namespace OptScalerNR.Launcher
             if (_updatesDlssnrButton != null)
             {
                 _updatesDlssnrButton.Content = BusyButtonLabel("dlssnr", snap.DlssnrUpdateAvailable, zh);
-                _updatesDlssnrButton.IsEnabled = !disabled;
+                _updatesDlssnrButton.IsEnabled = !disabled || CanCancelUpdate("dlssnr");
                 ApplyRowUpdateButtonStyle(_updatesDlssnrButton, snap.DlssnrUpdateAvailable);
             }
             if (_updatesDlssnrReset != null)
@@ -1622,7 +1716,7 @@ namespace OptScalerNR.Launcher
             if (_updatesOpenRrButton != null)
             {
                 _updatesOpenRrButton.Content = BusyButtonLabel("openrr", snap.OpenRrUpdateAvailable, zh);
-                _updatesOpenRrButton.IsEnabled = !disabled;
+                _updatesOpenRrButton.IsEnabled = !disabled || CanCancelUpdate("openrr");
                 ApplyRowUpdateButtonStyle(_updatesOpenRrButton, snap.OpenRrUpdateAvailable);
             }
             if (_updatesOpenRrReset != null)
@@ -1647,7 +1741,7 @@ namespace OptScalerNR.Launcher
             if (_updatesOpenSrButton != null)
             {
                 _updatesOpenSrButton.Content = BusyButtonLabel("opensr", snap.OpenSrUpdateAvailable, zh);
-                _updatesOpenSrButton.IsEnabled = !disabled;
+                _updatesOpenSrButton.IsEnabled = !disabled || CanCancelUpdate("opensr");
                 ApplyRowUpdateButtonStyle(_updatesOpenSrButton, snap.OpenSrUpdateAvailable);
             }
             if (_updatesOpenSrReset != null)
@@ -1686,7 +1780,7 @@ namespace OptScalerNR.Launcher
             if (_updatesCameraFiltersButton != null)
             {
                 _updatesCameraFiltersButton.Content = BusyButtonLabel("cameraFilters", snap.CameraFiltersUpdateAvailable, zh);
-                _updatesCameraFiltersButton.IsEnabled = !disabled;
+                _updatesCameraFiltersButton.IsEnabled = !disabled || CanCancelUpdate("cameraFilters");
                 ApplyRowUpdateButtonStyle(_updatesCameraFiltersButton, snap.CameraFiltersUpdateAvailable);
             }
             if (_updatesCameraFiltersReset != null)
@@ -1711,7 +1805,7 @@ namespace OptScalerNR.Launcher
             if (_updatesRtxMcButton != null)
             {
                 _updatesRtxMcButton.Content = BusyButtonLabel("rtxRemixMc", snap.RtxMcUpdateAvailable, zh);
-                _updatesRtxMcButton.IsEnabled = !disabled;
+                _updatesRtxMcButton.IsEnabled = !disabled || CanCancelUpdate("rtxRemixMc");
                 ApplyRowUpdateButtonStyle(_updatesRtxMcButton, snap.RtxMcUpdateAvailable);
             }
             if (_updatesRtxMcReset != null)
@@ -1747,7 +1841,7 @@ namespace OptScalerNR.Launcher
             if (_updatesRedRtButton != null)
             {
                 _updatesRedRtButton.Content = BusyButtonLabel("redrt", snap.RedRtUpdateAvailable, zh);
-                _updatesRedRtButton.IsEnabled = !disabled;
+                _updatesRedRtButton.IsEnabled = !disabled || CanCancelUpdate("redrt");
                 ApplyRowUpdateButtonStyle(_updatesRedRtButton, snap.RedRtUpdateAvailable);
             }
             if (_updatesRedRtReset != null)
@@ -1774,7 +1868,7 @@ namespace OptScalerNR.Launcher
             if (_updatesPresetsButton != null)
             {
                 _updatesPresetsButton.Content = BusyButtonLabel("presetsOverlay", snap.PresetsUpdateAvailable, zh);
-                _updatesPresetsButton.IsEnabled = !disabled;
+                _updatesPresetsButton.IsEnabled = !disabled || CanCancelUpdate("presetsOverlay");
                 ApplyRowUpdateButtonStyle(_updatesPresetsButton, snap.PresetsUpdateAvailable);
             }
             if (_updatesPresetsReset != null)
@@ -1801,7 +1895,7 @@ namespace OptScalerNR.Launcher
             if (_updatesOverridesButton != null)
             {
                 _updatesOverridesButton.Content = BusyButtonLabel("launcherOverrides", snap.OverridesUpdateAvailable, zh);
-                _updatesOverridesButton.IsEnabled = !disabled;
+                _updatesOverridesButton.IsEnabled = !disabled || CanCancelUpdate("launcherOverrides");
                 ApplyRowUpdateButtonStyle(_updatesOverridesButton, snap.OverridesUpdateAvailable);
             }
             if (_updatesOverridesReset != null)
@@ -1828,7 +1922,7 @@ namespace OptScalerNR.Launcher
             if (_updatesOptiPatcherButton != null)
             {
                 _updatesOptiPatcherButton.Content = BusyButtonLabel("optipatcher", snap.OptiPatcherUpdateAvailable, zh);
-                _updatesOptiPatcherButton.IsEnabled = !disabled;
+                _updatesOptiPatcherButton.IsEnabled = !disabled || CanCancelUpdate("optipatcher");
                 ApplyRowUpdateButtonStyle(_updatesOptiPatcherButton, snap.OptiPatcherUpdateAvailable);
             }
             if (_updatesOptiPatcherReset != null)

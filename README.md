@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/branding/redotter-logo.png" alt="RedOtter" width="128" />
   <h1>RedOtter</h1>
-  <p><strong>原 OptiScalerNR（<code>dlss-5-amd-project</code>）</strong></p>
+  <p><strong>原 OptiScalerNR（dlss-5-amd-project）</strong></p>
   <p>AMD Radeon 水獭图形工具箱</p>
   <p>
     <a href="https://github.com/TheAutomatic/dlss-5-amd-project/releases"><img src="https://img.shields.io/github/v/release/TheAutomatic/dlss-5-amd-project?include_prereleases&label=Release&color=007ec6" alt="Release" /></a>
@@ -58,7 +58,7 @@
 ### Windows 图形化启动器安装（推荐）
 
 1. **下载解压**：从 [Release 页](https://github.com/TheAutomatic/dlss-5-amd-project/releases) 下载 `OptiScaler-NR-Windows-<版本>.zip` 并完整解压。
-2. **启动安装器**：双击运行解压目录下的 **`OptiScalerNRLauncher.exe`**，自动打开 **`RedOtter` 图形化启动器**。
+2. **启动安装器**：双击运行解压目录下的 **`RedOtter.exe`**，自动打开 **`RedOtter` 图形化启动器**。
 3. **选择游戏与部署模式**：
    - 在左侧游戏库中选择目标游戏（也可点击右上角 **`+`** 手动添加游戏渲染 `.exe` 或 RTX Remix MC 实例；注意虚幻引擎游戏通常位于 `<Game>\Binaries\Win64\*-Shipping.exe`）；
    - 启动器会自动结合 PE 位数/导入表与 OptiScaler Wiki 推荐最合适的部署模式（**OptiScaler** / **独立直通 Standalone** / **ReShade 兼容［支持 32 位与 64 位］** / **RTX Remix for Minecraft**）与注入代理 DLL（通常为 `dxgi.dll` 或 `winmm.dll`）。

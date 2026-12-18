@@ -39,6 +39,8 @@ namespace OptScalerNR.Launcher
         public readonly string TipsZh;
         public readonly string TipsEn;
         public readonly string IniSource;
+        public readonly string TierZh;
+        public readonly string TierEn;
         string _shareCode;
 
         public string Tag { get { return BuiltInAsiPresets.TagPrefix + Id; } }
@@ -51,7 +53,7 @@ namespace OptScalerNR.Launcher
             string subtitleZh, string subtitleEn,
             string gameNoticeZh, string gameNoticeEn,
             string tipsZh, string tipsEn,
-            string iniSource)
+            string iniSource, string tierZh = null, string tierEn = null)
         {
             Id = id;
             Category = category ?? "universal";
@@ -69,6 +71,8 @@ namespace OptScalerNR.Launcher
             TipsZh = tipsZh ?? "";
             TipsEn = tipsEn ?? "";
             IniSource = iniSource;
+            TierZh = tierZh;
+            TierEn = tierEn;
         }
 
         public string DropdownLabel(bool chinese)
@@ -99,7 +103,8 @@ namespace OptScalerNR.Launcher
             new PresetCategory("wwm", "燕云十六声", "Where Winds Meet"),
             new PresetCategory("fallendoll", "堕落玩偶", "Fallen Doll"),
             new PresetCategory("witcher3", "巫师 3", "The Witcher 3"),
-            new PresetCategory("pbz", "影之刃零", "Phantom Blade Zero")
+            new PresetCategory("pbz", "影之刃零", "Phantom Blade Zero"),
+            new PresetCategory("silver-palace", "白银之城", "Silver Palace")
         };
 
         // O(1) lookup tables for exact Steam AppIDs and game-exclusive EXE names (CN + Global).
@@ -142,6 +147,10 @@ namespace OptScalerNR.Launcher
             new KeyValuePair<string, string>("wutheringwaves", "wuwa"),
             new KeyValuePair<string, string>("鸣潮", "wuwa"),
             new KeyValuePair<string, string>("鳴潮", "wuwa"),
+            new KeyValuePair<string, string>("silver palace", "silver-palace"),
+            new KeyValuePair<string, string>("silverpalace", "silver-palace"),
+            new KeyValuePair<string, string>("白银之城", "silver-palace"),
+            new KeyValuePair<string, string>("白銀之城", "silver-palace"),
             new KeyValuePair<string, string>("neverness to everness", "nte"),
             new KeyValuePair<string, string>("nevernesstoeverness", "nte"),
             new KeyValuePair<string, string>("neverness-to-everness", "nte"),
@@ -178,14 +187,14 @@ namespace OptScalerNR.Launcher
             new KeyValuePair<string, string>("影之刃零", "pbz")
         };
 
-        public static readonly BuiltInAsiPreset[] All = new BuiltInAsiPreset[]
+        static readonly BuiltInAsiPreset[] OriginalPresets = new BuiltInAsiPreset[]
         {
             new BuiltInAsiPreset(
                 "al-feibi-general-new",
                 "universal",
                 "Al菲比",
                 "通用", "General",
-                "新模型 SMALL", "New SMALL",
+                "Small", "Small",
                 "通用 · 单双层参数（新模型）",
                 "General · Dual-Layer (New Model)",
                 "多游戏通用双层预设（双层 wilsjo2，新模型 Optimized-Ultra）",
@@ -264,7 +273,7 @@ namespace OptScalerNR.Launcher
                 "universal",
                 "Al菲比",
                 "通用", "General",
-                "旧模型 SILVER", "Legacy SILVER",
+                "Silver", "Silver",
                 "通用 · 单双层参数（旧模型）",
                 "General · Dual-Layer (Legacy Model)",
                 "多游戏通用双层预设（双层 wilsjo2，旧模型 Optimized-Ultra）",
@@ -344,7 +353,7 @@ namespace OptScalerNR.Launcher
                 "wuwa",
                 "Al菲比",
                 "日常", "Daily",
-                "新模型 SMALL", "New SMALL",
+                "Small", "Small",
                 "鸣潮 · 单双层超写实质感增强",
                 "Wuthering Waves · Dual-Layer Hyper-Real",
                 "《鸣潮》日常双层超写实质感预设（wilsjo2 Present + RenoDX Before，新模型 Optimized-Ultra）",
@@ -438,7 +447,7 @@ namespace OptScalerNR.Launcher
                 "wuwa",
                 "Al菲比",
                 "拍照专用", "Photo",
-                "新模型 SMALL", "New SMALL",
+                "Small", "Small",
                 "鸣潮 · 单双层超写实（拍照用）",
                 "Wuthering Waves · Hyper-Real (Photo Mode)",
                 "《鸣潮》极致静态拍照特调（双层 RenoDX，Style Grade=0，不建议日常游玩）",
@@ -527,7 +536,7 @@ namespace OptScalerNR.Launcher
                 "nte",
                 "Al菲比",
                 "日常 1", "Daily 1",
-                "新模型 SMALL", "New SMALL",
+                "Small", "Small",
                 "异环 · 单双层超写实质感增强",
                 "NTE · Dual-Layer Hyper-Real",
                 "《异环》特调双层超写实质感预设（wilsjo2 Present + RenoDX Before，新模型 Optimized-Ultra）",
@@ -615,7 +624,7 @@ namespace OptScalerNR.Launcher
                 "nte",
                 "Al菲比",
                 "日常 2", "Daily 2",
-                "新模型 SMALL", "New SMALL",
+                "Small", "Small",
                 "异环 · 单双层超写实质感增强 2",
                 "NTE · Dual-Layer Hyper-Real 2",
                 "《异环》第二版双层超写实预设（双层 RenoDX，新模型 Optimized-Ultra）",
@@ -791,7 +800,7 @@ namespace OptScalerNR.Launcher
                 "nte",
                 "Al菲比",
                 "强烈 / 拍照", "Strong",
-                "新模型 SMALL", "New SMALL",
+                "Small", "Small",
                 "异环 · 单双层超写实强烈效果",
                 "NTE · Dual-Layer Hyper-Real (Strong)",
                 "《异环》强烈写实光影预设（双层 RenoDX，适合重口味与拍照）",
@@ -874,7 +883,7 @@ namespace OptScalerNR.Launcher
                 "cp2077",
                 "Al菲比",
                 "写实", "Realistic",
-                "新模型 SMALL", "New SMALL",
+                "Small", "Small",
                 "赛博朋克 2077 · 单双层写实",
                 "Cyberpunk 2077 · Dual-Layer Realistic",
                 "《赛博朋克 2077》写实质感预设（双层 RenoDX，Style Grade=1，新模型 Optimized-Ultra）",
@@ -1045,7 +1054,7 @@ namespace OptScalerNR.Launcher
                 "cp2077",
                 "Al菲比",
                 "鲜艳", "Vivid",
-                "新模型 SMALL", "New SMALL",
+                "Small", "Small",
                 "赛博朋克 2077 · 单双层鲜艳",
                 "Cyberpunk 2077 · Dual-Layer Vivid",
                 "《赛博朋克 2077》鲜艳霓虹预设（双层 RenoDX，Style Grade=0，新模型 Optimized-Ultra）",
@@ -1216,7 +1225,7 @@ namespace OptScalerNR.Launcher
                 "fh6",
                 "Al菲比",
                 "写实", "Realistic",
-                "旧模型 SILVER", "Legacy SILVER",
+                "Silver", "Silver",
                 "地平线 6 · 单双层写实",
                 "Forza Horizon 6 · Dual-Layer Realistic",
                 "《极限竞速：地平线 6》写实预设（双层 RenoDX，Style Grade=1，旧模型 Optimized-Ultra）",
@@ -1387,7 +1396,7 @@ namespace OptScalerNR.Launcher
                 "fh6",
                 "Al菲比",
                 "鲜艳", "Vivid",
-                "旧模型 SILVER", "Legacy SILVER",
+                "Silver", "Silver",
                 "地平线 6 · 单双层鲜艳",
                 "Forza Horizon 6 · Dual-Layer Vivid",
                 "《极限竞速：地平线 6》鲜艳预设（双层 RenoDX，Style Grade=0，旧模型 Optimized-Ultra）",
@@ -1558,7 +1567,7 @@ namespace OptScalerNR.Launcher
                 "wwm",
                 "Al菲比",
                 "写实", "Realistic",
-                "旧模型 SILVER", "Legacy SILVER",
+                "Silver", "Silver",
                 "燕云十六声 · 单双层写实质感增强",
                 "Where Winds Meet · Dual-Layer Realistic",
                 "《燕云十六声》国风写实质感预设（双层 RenoDX，旧模型 Optimized-Ultra）",
@@ -1637,7 +1646,7 @@ namespace OptScalerNR.Launcher
                 "fallendoll",
                 "Al菲比",
                 "写实", "Realistic",
-                "新模型 SMALL", "New SMALL",
+                "Small", "Small",
                 "堕落玩偶 · 单双层写实质感增强",
                 "Fallen Doll · Dual-Layer Realistic",
                 "《堕落玩偶》写实质感增强预设（wilsjo2 Present + RenoDX Before，新模型 Optimized-Ultra）",
@@ -1712,7 +1721,7 @@ namespace OptScalerNR.Launcher
                 "witcher3",
                 "Al菲比",
                 "写实", "Realistic",
-                "新模型 SMALL", "New SMALL",
+                "Small", "Small",
                 "巫师 3 · 单双层写实质感增强",
                 "The Witcher 3 · Dual-Layer Realistic",
                 "《巫师 3：狂猎》写实质感增强预设（wilsjo2 Before + RenoDX Present，新模型 Optimized-Ultra）",
@@ -1792,7 +1801,7 @@ namespace OptScalerNR.Launcher
                 "pbz",
                 "Al菲比",
                 "写实", "Realistic",
-                "新模型 SMALL", "New SMALL",
+                "Small", "Small",
                 "影之刃零 · 单双层写实质感增强",
                 "Phantom Blade Zero · Dual-Layer Realistic",
                 "《影之刃零》双层 Before 写实质感增强预设（wilsjo2 Before + RenoDX Before，新模型 Optimized-Ultra）",
@@ -1870,7 +1879,43 @@ namespace OptScalerNR.Launcher
             )
         };
 
-        public const int BaseRevision = 2026120101;
+        public static readonly BuiltInAsiPreset[] All = LoadBuiltIns();
+
+        [DataContract]
+        public sealed class FilterPresetSource
+        {
+            [DataMember(Name = "id")] public string Id;
+            [DataMember(Name = "category")] public string Category;
+            [DataMember(Name = "titleZh")] public string TitleZh;
+            [DataMember(Name = "titleEn")] public string TitleEn;
+            [DataMember(Name = "tierZh")] public string TierZh;
+            [DataMember(Name = "tierEn")] public string TierEn;
+            [DataMember(Name = "badgeZh")] public string BadgeZh;
+            [DataMember(Name = "badgeEn")] public string BadgeEn;
+            [DataMember(Name = "gameNoticeZh")] public string GameNoticeZh;
+            [DataMember(Name = "gameNoticeEn")] public string GameNoticeEn;
+            [DataMember(Name = "iniSource")] public string IniSource;
+        }
+
+        static BuiltInAsiPreset[] LoadBuiltIns()
+        {
+            var presets = new List<BuiltInAsiPreset>(OriginalPresets);
+            using (var stream = typeof(BuiltInAsiPresets).Assembly.GetManifestResourceStream("OptScalerNR.Launcher.filter-presets.json"))
+            {
+                var sources = (FilterPresetSource[])new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(FilterPresetSource[])).ReadObject(stream);
+                foreach (var source in sources)
+                {
+                    presets.Add(new BuiltInAsiPreset(source.Id, source.Category, "Al菲比",
+                        source.BadgeZh ?? "通用", source.BadgeEn ?? "General",
+                        "Small", "Small", source.TitleZh, source.TitleEn, "", "",
+                        source.GameNoticeZh, source.GameNoticeEn,
+                        "", "", source.IniSource, source.TierZh, source.TierEn));
+                }
+            }
+            return presets.ToArray();
+        }
+
+        public const int BaseRevision = 2026121403;
         const int MaxOverlayBytes = 512 * 1024;
         static readonly Regex OverlayIdRegex = new Regex("^[a-z0-9_-]{1,48}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
         static readonly Regex IniKeyRegex = new Regex("^[A-Za-z0-9_ .-]{1,64}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -2176,6 +2221,8 @@ namespace OptScalerNR.Launcher
                     for (var i = 0; i < doc.Presets.Length; i++)
                     {
                         var p = doc.Presets[i];
+                        BuiltInAsiPreset original;
+                        ById.TryGetValue(p.Id, out original);
                         var built = new BuiltInAsiPreset(
                             p.Id,
                             string.IsNullOrEmpty(p.Category) ? "universal" : p.Category,
@@ -2192,7 +2239,9 @@ namespace OptScalerNR.Launcher
                             p.GameNoticeEn ?? "",
                             p.TipsZh ?? "",
                             p.TipsEn ?? "",
-                            p.IniSource
+                            p.IniSource,
+                            original == null ? null : original.TierZh,
+                            original == null ? null : original.TierEn
                         );
                         if (!presetMap.ContainsKey(built.Id))
                         {

@@ -3,7 +3,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <RootNamespace>OptScalerNR.Launcher</RootNamespace>
-    <AssemblyName>OptiScalerNRLauncher</AssemblyName>
+    <AssemblyName>RedOtter</AssemblyName>
     <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
     <PlatformTarget>x64</PlatformTarget>
     <FrameworkPathOverride>C:\Windows\Microsoft.NET\Framework64\v4.0.30319</FrameworkPathOverride>
@@ -48,6 +48,7 @@
     <EmbeddedResource Include="app.ico"><LogicalName>OptScalerNR.Launcher.app.ico</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="../../../assets/compatibility/proxy-profiles.json"><LogicalName>OptScalerNR.Launcher.proxy-profiles.json</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="../../../assets/compatibility/launcher-overrides.json"><LogicalName>OptScalerNR.Launcher.launcher-overrides.json</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="../../linux/launcher/web/filter-presets.json"><LogicalName>OptScalerNR.Launcher.filter-presets.json</LogicalName></EmbeddedResource>
     <Reference Include="System"/><Reference Include="System.Core"/><Reference Include="System.Xml"/><Reference Include="System.Xaml"/>
     <Reference Include="System.Runtime.Serialization"/><Reference Include="WindowsBase"/>
     <Reference Include="PresentationCore"/><Reference Include="PresentationFramework"/><Reference Include="System.Drawing"/><Reference Include="System.IO.Compression"/><Reference Include="System.IO.Compression.FileSystem"/>
@@ -57,7 +58,8 @@
     <PropertyGroup>
       <_VersionFile>$(MSBuildProjectDirectory)\..\..\..\VERSION</_VersionFile>
       <_PinsFile>$(MSBuildProjectDirectory)\..\..\build\upstream-pins.json</_PinsFile>
-      <_RawProductVersion Condition="Exists('$(_VersionFile)')">$([System.IO.File]::ReadAllText('$(_VersionFile)').Trim())</_RawProductVersion>
+      <_RawProductVersion Condition="'$(LauncherVersion)' != ''">$([System.Text.RegularExpressions.Regex]::Replace('$(LauncherVersion.Trim())', '^[vV]+', ''))</_RawProductVersion>
+      <_RawProductVersion Condition="'$(_RawProductVersion)' == '' and Exists('$(_VersionFile)')">$([System.Text.RegularExpressions.Regex]::Replace($([System.IO.File]::ReadAllText('$(_VersionFile)').Trim()), '^[vV]+', ''))</_RawProductVersion>
       <_ProductVersion Condition="'$(_RawProductVersion)' != ''">$(_RawProductVersion)</_ProductVersion>
       <_ProductVersion Condition="'$(_ProductVersion)' == ''">2.0.0</_ProductVersion>
       <_VerMatch>$([System.Text.RegularExpressions.Regex]::Match('$(_ProductVersion)', '^(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?').Success)</_VerMatch>

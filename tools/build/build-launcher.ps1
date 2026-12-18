@@ -1,8 +1,9 @@
-# Compile OptiScalerNRLauncher.exe with the machine Framework 4 WPF assemblies.
+# Compile RedOtter.exe with the machine Framework 4 WPF assemblies.
 # Output: exports/launcher/ (never the repo root).
 [CmdletBinding()]
 param(
-    [string]$OutDir
+    [string]$OutDir,
+    [string]$Version = ''
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -36,7 +37,7 @@ foreach ($need in @($csc, (Join-Path $wpf 'PresentationFramework.dll'))) {
     if (-not (Test-Path -LiteralPath $need)) { throw "Missing compiler dependency: $need" }
 }
 
-$exe = Join-Path $OutDir 'OptiScalerNRLauncher.exe'
+$exe = Join-Path $OutDir 'RedOtter.exe'
 $obj = Join-Path $OutDir 'obj'
 New-Item -ItemType Directory -Force -Path $obj | Out-Null
 $cs = @(
@@ -47,8 +48,15 @@ $cs = @(
     'MainController.UnlockerPlugin.cs', 'UnlockerPlugin.cs', 'LauncherUpdates.cs', 'MainController.Updates.cs'
 ) | ForEach-Object { Join-Path $src $_ }
 $versionFile = Join-Path $root 'VERSION'
-$productVersion = if (Test-Path -LiteralPath $versionFile -PathType Leaf) { ([string](Get-Content -LiteralPath $versionFile -Encoding UTF8 -TotalCount 1)).Trim() } else { '2.0.0' }
+$productVersion = if (-not [string]::IsNullOrWhiteSpace($Version)) {
+    ($Version.Trim() -replace '^[vV]+', '')
+} elseif (Test-Path -LiteralPath $versionFile -PathType Leaf) {
+    (([string](Get-Content -LiteralPath $versionFile -Encoding UTF8 -TotalCount 1)).Trim() -replace '^[vV]+', '')
+} else {
+    '2.0.0'
+}
 if (-not $productVersion) { $productVersion = '2.0.0' }
+if ($productVersion -notmatch '^[0-9A-Za-z._-]+$') { throw "Invalid launcher version: $productVersion" }
 $numericVersion = '2.0.0.0'
 if ($productVersion -match '^(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?') {
     $vMaj = $Matches[1]
@@ -113,6 +121,7 @@ $res = @(
     "/resource:`"$(Join-Path $src 'DialogTheme.xaml')`",OptScalerNR.Launcher.DialogTheme.xaml",
     "/resource:`"$(Join-Path $src 'app.ico')`",OptScalerNR.Launcher.app.ico",
     "/resource:`"$(Join-Path $root 'assets/compatibility/proxy-profiles.json')`",OptScalerNR.Launcher.proxy-profiles.json",
+    "/resource:`"$(Join-Path $root 'tools/linux/launcher/web/filter-presets.json')`",OptScalerNR.Launcher.filter-presets.json",
     "/resource:`"$overrideCatalogPath`",OptScalerNR.Launcher.launcher-overrides.json"
 )
 $argFile = Join-Path $obj 'csc.rsp'
@@ -145,6 +154,7 @@ $srcFiles = Get-ChildItem -LiteralPath $src -File | Where-Object { $_.Extension 
 if (Test-Path -LiteralPath $versionFile -PathType Leaf) { $srcFiles += Get-Item -LiteralPath $versionFile }
 if (Test-Path -LiteralPath $pinsFile -PathType Leaf) { $srcFiles += Get-Item -LiteralPath $pinsFile }
 $srcFiles += Get-Item -LiteralPath (Join-Path $root 'assets/compatibility/proxy-profiles.json')
+$srcFiles += Get-Item -LiteralPath (Join-Path $root 'tools/linux/launcher/web/filter-presets.json')
 $srcFiles += Get-Item -LiteralPath $overrideCatalogPath
 $srcFiles += Get-Item -LiteralPath (Join-Path $root 'tools/install/launcher-worker.ps1')
 $srcFiles += Get-Item -LiteralPath (Join-Path $root 'tools/install/proxy-probe.ps1')
@@ -153,6 +163,8 @@ $srcFiles += Get-Item -LiteralPath (Join-Path $root 'tools/install/install-capab
 $srcFiles += Get-Item -LiteralPath (Join-Path $root 'tools/install/xess-compat.ps1')
 $sha = [Security.Cryptography.SHA256]::Create()
 $concat = New-Object IO.MemoryStream
+$verBytes = [Text.Encoding]::UTF8.GetBytes("version:$productVersion`n")
+$concat.Write($verBytes, 0, $verBytes.Length)
 foreach ($f in ($srcFiles | Sort-Object FullName)) {
     $bytes = [IO.File]::ReadAllBytes($f.FullName)
     $concat.Write($bytes, 0, $bytes.Length)
@@ -173,6 +185,7 @@ foreach ($r in $refs) {
 $stamp = Join-Path $OutDir 'build.json'
 @{
     exe = $exe
+    version = $productVersion
     length = (Get-Item -LiteralPath $exe).Length
     utc = [DateTime]::UtcNow.ToString('o')
     csc = $csc

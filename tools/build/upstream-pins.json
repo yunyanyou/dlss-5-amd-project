@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "optiscaler": {
-    "version": "v10.0.0-pre1_20261211_a5add74b",
-    "archiveName": "OptiScaler_v10.0.0-pre1_20261211_a5add74b.7z",
-    "archiveUrl": "https://github.com/optiscaler/OptiScaler-nightly/releases/download/nightly-20261211/OptiScaler_v10.0.0-pre1_20261211_a5add74b.7z",
-    "archiveSha256": "cf0f2619eab5059e6de1d70a93a70962efd088aeb27052e08c76f96ac9af46c3",
-    "licenseUrl": "https://raw.githubusercontent.com/optiscaler/OptiScaler/a5add74b3cc6304d10138047d0d43ce38975d2a2/LICENSE",
+    "version": "v10.0.0-pre1_20261217_ce7aba6e",
+    "archiveName": "OptiScaler_v10.0.0-pre1_20261217_ce7aba6e.7z",
+    "archiveUrl": "https://github.com/optiscaler/OptiScaler-nightly/releases/download/nightly-20261217/OptiScaler_v10.0.0-pre1_20261217_ce7aba6e.7z",
+    "archiveSha256": "05fbbbf55aa8dc65725246da984630ff318c25083fb79634090add4b899975df",
+    "licenseUrl": "https://raw.githubusercontent.com/optiscaler/OptiScaler/ce7aba6e9f4404689314e3dffe866806b3f44e5d/LICENSE",
     "licenseSha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
     "files": {
       "!! EXTRACT ALL FILES TO GAME FOLDER !!": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -13,8 +13,8 @@
       "Licenses/FidelityFX_v1_LICENSE.md": "a335c2bb2bd28184b9a30b6e35b0c7e4aa7826abd1c388fc2aa02405e9d04f03",
       "Licenses/FidelityFX_v2_LICENSE.md": "faeb8ef30681785235183e6393c920ad070955c2d2cae6c4b3a91b6a712767b7",
       "Licenses/XeSS_LICENSE.txt": "784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df",
-      "OptiScaler.dll": "43e152491447b14be667d98f87d36a377aeda68d95775e5778fb70a0c98a7872",
-      "OptiScaler.ini": "deaff9651986fa324cd2a4b6ee6c5e2edf8a1bc07a831a9eca2150f2f6cb35f3",
+      "OptiScaler.dll": "c47e0325d4e684d175dbc25aa3870e959a3bf54fa8154f9fb5e031c3fd244dc2",
+      "OptiScaler.ini": "97f5420b8c1bfeb26828e3244f9bec547fddc95d646a951a9e7b8197e5d64865",
       "OptiScaler/amd_fidelityfx_framegeneration_dx12.dll": "e6843252f58b0341a0d80f6a20bc0d840643ee95bc48c22cac08745344577bb6",
       "OptiScaler/amd_fidelityfx_framegeneration_vk.dll": "d002dabff8c5e71eaa715fc99438cd4dc81230262a7897b16bc402efec3498b4",
       "OptiScaler/amd_fidelityfx_loader_dx12.dll": "e2191d3c0828be45eb8affd4e3ec0378f2293adc345b772a7170edcf3b021ecb",
@@ -64,9 +64,9 @@
   },
   "optipatcher": {
     "fileName": "OptiPatcher.asi",
-    "updated": "2026-12-10",
+    "updated": "2026-12-14",
     "url": "https://github.com/optiscaler/OptiPatcher/releases/download/rolling/OptiPatcher.asi",
-    "pinnedSha256": "8b0898b3bf9df26e2267d8ce32f8a6191271124944247c51013cdc0fe531bf00",
+    "pinnedSha256": "c8fc02b5d0a43cb1c7701d207127b8d303d802b8a3e0c0b4e8e12158233dbd90",
     "allowRollingRefresh": true
   },
   "rtxRemixMc": {

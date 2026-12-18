@@ -84,6 +84,8 @@ class App:
         self._games = None
         self._games_lock = threading.Lock()
         self._updates_lock = threading.Lock()
+        self._update_transfer_lock = threading.Lock()
+        self.update_transfer = None
         self.cache_dir = state_mod.cache_dir() if state.path == state_mod.state_file() else (state.path.parent / "cache")
         self.updates = updates.UpdateManager(self.cache_dir, pkg)
         init_s = state.snapshot().get("settings") or {}
@@ -192,10 +194,14 @@ class App:
                 self.shutdown()
 
     def shutdown(self) -> None:
-        with self._updates_lock:
+        with self._update_transfer_lock:
             if self.quit.is_set():
                 return
             self.quit.set()
+            active = self.update_transfer
+        if active is not None:
+            active[1].cancel(shutting_down=True)
+        with self._updates_lock:
             if self.httpd:
                 threading.Thread(target=self.httpd.shutdown, daemon=True).start()
 
@@ -215,6 +221,20 @@ class App:
         with self.operation():
             return self._start_install(body)
 
+    @contextmanager
+    def update_operation(self, transfer_id):
+        with self.operation():
+            transfer = updates.UpdateTransfer()
+            with self._update_transfer_lock:
+                if self.quit.is_set():
+                    raise ApiError(409, "busy", "The launcher is shutting down.")
+                self.update_transfer = (transfer_id, transfer)
+            try:
+                yield transfer
+            finally:
+                with self._update_transfer_lock:
+                    self.update_transfer = None
+
     def _start_install(self, body: dict):
         g = self.game(str(body.get("id") or ""))
         folder = g["folder"]
@@ -233,6 +253,7 @@ class App:
         is_opti_like = route in ("optiscaler", "rtx-remix-mc")
         want_nr = True if not is_opti_like else bool(body.get("nr", route == "optiscaler"))
         want_openrr = bool(body.get("openrr"))
+        want_opensr = bool(body.get("opensr"))
         want_camera_filters = bool(body.get("cameraFilters"))
         want_optipatcher = bool(body.get("optipatcher"))
         openrr_spoof = "full" if body.get("openrrSpoof") == "full" else "auto"
@@ -240,6 +261,9 @@ class App:
             if not is_opti_like or not self.pkg.has_openrr:
                 raise ApiError(400, "openrr_unavailable",
                                "OtterRR is only available on the 64-bit (x86_64) OptiScaler route.")
+        if want_opensr and (route != "optiscaler" or not self.pkg.has_opensr):
+            raise ApiError(400, "opensr_unavailable",
+                           "OpenSR is only available on the 64-bit (x86_64) OptiScaler route (D3D12 under Proton).")
         if want_camera_filters:
             if route != "optiscaler" or not self.pkg.has_camera_filters:
                 raise ApiError(400, "camerafilters_unavailable",
@@ -248,8 +272,8 @@ class App:
             if not is_opti_like or not self.pkg.has_optipatcher:
                 raise ApiError(400, "optipatcher_unavailable",
                                "OptiPatcher is only available on the 64-bit (x86_64) OptiScaler route.")
-        if route == "optiscaler" and not want_nr and not want_openrr and not want_camera_filters:
-            raise ApiError(400, "plugin_required", "Select at least one plugin (Mochizuki NR, OtterRR, or CameraFilters).")
+        if route == "optiscaler" and not any((want_nr, want_openrr, want_opensr, want_camera_filters)):
+            raise ApiError(400, "plugin_required", "Select at least one plugin (Mochizuki NR, OtterRR, OpenSR, or CameraFilters).")
 
         model = body.get("model") or None
         if model is not None and model not in MODELS:
@@ -276,6 +300,7 @@ class App:
         post_step = None
         install_sh_ov = None
         openrr_snap = None
+        opensr_dll = None
         if route == "rtx-remix-mc":
             cmd = None
             op_override = self.updates.active_optipatcher_path() if want_optipatcher else None
@@ -290,6 +315,8 @@ class App:
         else:
             if route == "optiscaler" and want_openrr:
                 openrr_snap = addons.snapshot_openrr_user_state(Path(folder))
+            if want_opensr:
+                opensr_dll = addons.read_opensr_user_dll(Path(folder))
             install_sh_ov = self.updates.prepare_dlssnr_install_sh() if want_nr else None
             cmd = build_command(
                 self.pkg, folder, "install", route, model, style, lumenite, dll,
@@ -299,11 +326,13 @@ class App:
             if route == "optiscaler":
                 op_override = self.updates.active_optipatcher_path() if want_optipatcher else None
                 orr_override = self.updates.active_openrr_override() if want_openrr else None
+                osr_override = self.updates.active_opensr_override() if want_opensr else None
                 cf_override = self.updates.active_camera_filters_override() if want_camera_filters else None
                 post_step = lambda log: addons.apply_optiscaler_addons(  # noqa: E731
                     self.pkg, Path(folder), want_nr, want_openrr, openrr_spoof, want_optipatcher, dlssd, log,
                     lang=active_lang, optipatcher_override=op_override, openrr_override=orr_override,
                     want_camera_filters=want_camera_filters, camera_filters_override=cf_override,
+                    want_opensr=want_opensr, opensr_override=osr_override, preserved_opensr_dll=opensr_dll,
                     preserved_openrr=openrr_snap,
                 )
             elif active_lang == "zh" and want_nr:
@@ -316,12 +345,12 @@ class App:
             "gameId": g["id"], "name": g["name"], "folder": folder, "route": route,
             "model": (model or "CC_SMALL_FP8") if want_nr else None,
             "style": style, "lumenite": lumenite, "withDll": bool(dll),
-            "nr": want_nr, "openrr": want_openrr, "cameraFilters": want_camera_filters,
+            "nr": want_nr, "openrr": want_openrr, "opensr": want_opensr, "cameraFilters": want_camera_filters,
             "openrrSpoof": openrr_spoof, "optipatcher": want_optipatcher,
         }
         choices = {
             "route": route, "model": model or "CC_SMALL_FP8", "style": style, "lumenite": lumenite,
-            "nr": want_nr, "openrr": want_openrr, "cameraFilters": want_camera_filters,
+            "nr": want_nr, "openrr": want_openrr, "opensr": want_opensr, "cameraFilters": want_camera_filters,
             "openrrSpoof": openrr_spoof, "optipatcher": want_optipatcher,
         }
         self.state.update(lambda d: d["choices"].__setitem__(g["id"], choices))
@@ -333,7 +362,7 @@ class App:
                         self.updates.sync_extracted_models_back()
                     rec = {
                         "route": route, "model": meta["model"], "style": style, "lumenite": lumenite,
-                        "nr": want_nr, "openrr": want_openrr, "cameraFilters": want_camera_filters,
+                        "nr": want_nr, "openrr": want_openrr, "opensr": want_opensr, "cameraFilters": want_camera_filters,
                         "openrrSpoof": openrr_spoof, "optipatcher": want_optipatcher,
                         "launch": job.result.get("launch"), "launchAlt": job.result.get("launchAlt"),
                         "gameId": g["id"], "name": g["name"], "time": int(time.time()),
@@ -710,6 +739,19 @@ class Handler(BaseHTTPRequestHandler):
     def api_updates(self, q, b):
         return {"ok": True, "updates": self.app.updates.status(include_prerelease=self.app.include_prerelease())}
 
+    def api_updates_progress(self, q, b):
+        active = self.app.update_transfer
+        if not active or active[0] != (q.get("id") or [""])[0]:
+            return {"active": False}
+        received, total = active[1].progress
+        return {"active": True, "received": received, "total": total, "cancellable": active[1].cancellable}
+
+    def api_updates_cancel(self, q, b):
+        active = self.app.update_transfer
+        if not active or not active[0] or active[0] != b.get("transferId"):
+            return {"ok": False}
+        return {"ok": active[1].cancel()}
+
     def api_updates_check(self, q, b):
         snap = self.app.state.snapshot()
         s = snap.get("settings") or {}
@@ -723,12 +765,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def api_updates_apply(self, q, b):
         target = str(b.get("target") or "").strip()
-        if target not in ("dlssnr", "openrr", "cameraFilters", "rtxRemixMc", "optipatcher", "presetsOverlay", "all"):
+        if target not in ("dlssnr", "openrr", "opensr", "cameraFilters", "rtxRemixMc", "optipatcher", "presetsOverlay", "all"):
             raise ApiError(400, "bad_target", "Unknown update target: %s" % target)
         if target == "optipatcher" and not (self.app.pkg.bits == 64 and self.app.pkg.has_optiscaler):
             raise ApiError(400, "optipatcher_unavailable", "OptiPatcher is only available on 64-bit (x86_64) packages.")
         if target == "openrr" and not (self.app.pkg.bits == 64 and self.app.pkg.has_openrr):
             raise ApiError(400, "openrr_unavailable", "OtterRR is only available on 64-bit (x86_64) packages.")
+        if target == "opensr" and not self.app.pkg.has_opensr:
+            raise ApiError(400, "opensr_unavailable", "OpenSR is only available on 64-bit (x86_64) packages.")
         if target == "cameraFilters" and not (self.app.pkg.bits == 64 and self.app.pkg.has_camera_filters):
             raise ApiError(400, "camerafilters_unavailable", "CameraFilters is only available on 64-bit (x86_64) packages.")
         if target == "rtxRemixMc" and not (self.app.pkg.bits == 64 and self.app.pkg.has_rtx_remix_mc):
@@ -740,10 +784,14 @@ class Handler(BaseHTTPRequestHandler):
         proxy = self.app.proxy_config(s)
         force_check = bool(b.get("forceCheck", False))
         try:
-            with self.app.operation():
+            with self.app.update_operation(b.get("transferId")) as transfer:
                 res = self.app.updates.apply(
-                    target=target, mirror=mirror, include_prerelease=inc_pre, proxy=proxy, force_check=force_check
+                    target=target, mirror=mirror, include_prerelease=inc_pre, proxy=proxy, force_check=force_check,
+                    transfer=transfer,
                 )
+        except updates.DownloadCancelled:
+            res = {"updated": [], "skipped": [], "errors": {}, "cancelled": True,
+                   "status": self.app.updates.status(include_prerelease=inc_pre)}
         except ApiError:
             raise
         except ValueError as e:
@@ -751,11 +799,14 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             raise ApiError(502, "update_failed", str(e))
         ov_path = self.app.updates.active_presets_overlay_path()
+        if res.get("cancelled"):
+            print("Update download cancelled.", file=sys.stderr)
         return {
             "ok": True,
             "updated": res["updated"],
             "skipped": res["skipped"],
             "errors": res["errors"],
+            "cancelled": res.get("cancelled", False),
             "updates": res["status"],
             "presets": presets.public_list(ov_path),
             "presetCategories": presets.public_categories(ov_path),
@@ -763,7 +814,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def api_updates_reset(self, q, b):
         target = str(b.get("target") or "").strip()
-        if target not in ("dlssnr", "openrr", "cameraFilters", "rtxRemixMc", "optipatcher", "presetsOverlay"):
+        if target not in ("dlssnr", "openrr", "opensr", "cameraFilters", "rtxRemixMc", "optipatcher", "presetsOverlay"):
             raise ApiError(400, "bad_target", "Unknown reset target: %s" % target)
         inc_pre = self.app.include_prerelease()
         with self.app.operation():
@@ -784,10 +835,13 @@ class Handler(BaseHTTPRequestHandler):
         mirror = s.get("githubMirror") or ""
         proxy = self.app.proxy_config(s)
         try:
-            with self.app.operation():
-                res = self.app.updates.self_update_launcher(include_prerelease=inc_pre, mirror=mirror, proxy=proxy)
+            with self.app.update_operation(b.get("transferId")) as transfer:
+                res = self.app.updates.self_update_launcher(include_prerelease=inc_pre, mirror=mirror, proxy=proxy, transfer=transfer)
                 self.app.launcher_backup = res["backup"]
                 self.app.restart_requested = True
+        except updates.DownloadCancelled:
+            print("Update download cancelled.", file=sys.stderr)
+            return {"ok": True, "cancelled": True}
         except ApiError:
             raise
         except PermissionError as e:
@@ -1006,6 +1060,7 @@ class Handler(BaseHTTPRequestHandler):
 ROUTES = {
     ("GET", "/api/info"): Handler.api_info,
     ("GET", "/api/updates"): Handler.api_updates,
+    ("GET", "/api/updates/progress"): Handler.api_updates_progress,
     ("GET", "/api/games"): Handler.api_games,
     ("GET", "/api/game"): Handler.api_game,
     ("GET", "/api/art"): Handler.api_art,
@@ -1015,6 +1070,7 @@ ROUTES = {
     ("GET", "/api/events"): Handler.api_events,
     ("POST", "/api/settings"): Handler.api_settings,
     ("POST", "/api/updates/check"): Handler.api_updates_check,
+    ("POST", "/api/updates/cancel"): Handler.api_updates_cancel,
     ("POST", "/api/updates/apply"): Handler.api_updates_apply,
     ("POST", "/api/updates/reset"): Handler.api_updates_reset,
     ("POST", "/api/updates/self-update"): Handler.api_updates_self_update,

@@ -1,10 +1,10 @@
 // STA smoke test for the WPF launcher (C# 5, compiled with the .NET Framework csc in CI).
-// Loads OptiScalerNRLauncher.exe, creates the main window with a throw-away settings folder and a fake
+// Loads RedOtter.exe, creates the main window with a throw-away settings folder and a fake
 // library, then cycles light/dark x zh/en x the four install modes, the settings overlay and the
 // 1020x660 minimum size. Fails (exit code 1) on any dispatcher exception or clipped key control, and
 // writes PNG previews of every state into the output folder.
 //
-// Usage: launcher-smoke.exe <OptiScalerNRLauncher.exe> <settingsDir> <outDir>
+// Usage: launcher-smoke.exe <RedOtter.exe> <settingsDir> <outDir>
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -24,6 +24,120 @@ static class LauncherSmoke
     static Window _window;
     static object _controller;
     static string _out;
+
+    static T FindDialogChild<T>(DependencyObject root, Predicate<T> matches) where T : FrameworkElement
+    {
+        var item = root as T;
+        if (item != null && matches(item)) return item;
+        foreach (var child in LogicalTreeHelper.GetChildren(root))
+        {
+            var element = child as DependencyObject;
+            if (element == null) continue;
+            var found = FindDialogChild(element, matches);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    static bool PickPresetCard(Window dialog, string id)
+    {
+        var card = FindDialogChild<Border>(dialog, b => object.Equals(b.Tag, id));
+        if (card == null) return false;
+        card.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,
+            Environment.TickCount, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+        return true;
+    }
+
+    static int CountDialogText(DependencyObject root, string exactText)
+    {
+        var count = 0;
+        var tb = root as TextBlock;
+        if (tb != null && (tb.Text == exactText || tb.Text == "⚠ " + exactText)) count++;
+        foreach (var child in LogicalTreeHelper.GetChildren(root))
+        {
+            var element = child as DependencyObject;
+            if (element != null) count += CountDialogText(element, exactText);
+        }
+        return count;
+    }
+
+    static string PanelLabelText(object content)
+    {
+        var panel = content as StackPanel;
+        if (panel == null) return Convert.ToString(content);
+        foreach (var child in panel.Children)
+        {
+            var tb = child as TextBlock;
+            if (tb != null) return tb.Text;
+        }
+        return "";
+    }
+
+    static void PreviewFilterPresets(Window dialog, string theme, string lang)
+    {
+        var general = FindDialogChild<Button>(dialog, b => object.Equals(b.Tag, "universal"));
+        Check(general != null, "universal category is present");
+        if (general == null) return;
+        Check(general.Content is StackPanel && PanelLabelText(general.Content).Contains(lang == "zh" ? "通用 (3)" : "General (3)"),
+            "universal category pill displays sparkle star and count: " + theme + "-" + lang);
+        general.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var firstCard = FindDialogChild<Border>(dialog, b => object.Equals(b.Tag, "al-feibi-filter-native-dual-realistic"));
+        var cardParent = firstCard != null ? VisualTreeHelper.GetParent(firstCard) as StackPanel : null;
+        Check(cardParent != null && cardParent.Children.Count > 0 && ReferenceEquals(cardParent.Children[0], firstCard),
+            "universal parameters card is pinned first in list: " + theme + "-" + lang);
+        var cardBorder = firstCard != null ? firstCard.BorderBrush as SolidColorBrush : null;
+        Check(cardBorder != null && cardBorder.Color.A > 0, "universal parameters card displays restrained gold border: " + theme + "-" + lang);
+        Check(PickPresetCard(dialog, "al-feibi-filter-native-dual-realistic"), "universal parameters card is present");
+        var tier = FindDialogChild<ComboBox>(dialog, c => c.Name == "UniversalPresetTier");
+        var effect = FindDialogChild<ComboBox>(dialog, c => c.Name == "UniversalPresetEffect");
+        var notice = FindDialogChild<TextBlock>(dialog, c => c.Name == "UniversalPresetNotice");
+        var export = FindDialogChild<Button>(dialog, c => c.Name == "PresetLibraryExport");
+        var apply = FindDialogChild<Button>(dialog, c => c.Name == "PresetLibraryApply");
+        Check(tier != null && effect != null && notice != null && export != null && apply != null, "universal chooser actions and disclaimer are present");
+        if (tier == null || effect == null || notice == null || export == null || apply == null) return;
+        var tierLabel = lang == "zh" ? "性能档位" : "Performance tier";
+        var effectFirstItem = effect.SelectedItem as ComboBoxItem;
+        Check(FindDialogChild<TextBlock>(dialog, c => c.Text == tierLabel) != null &&
+            System.Windows.Automation.AutomationProperties.GetName(tier) == tierLabel &&
+            object.Equals(tier.SelectedItem, lang == "zh" ? "请选择性能档位" : "Choose a performance tier") &&
+            effectFirstItem != null && object.Equals(effectFirstItem.Content, lang == "zh" ? "请先选择性能档位" : "Choose a performance tier first"),
+            "performance tier label and prompts are localized");
+        var expectedNotice = lang == "zh"
+            ? "预设参数为热心社区作者提供，仅作快速上手参考，因各游戏画面差异较大，不代表画质水准"
+            : "Community-contributed presets are for quick-start reference only. Visual results vary across games and do not represent final image quality.";
+        Check(notice.Text == expectedNotice, "universal parameters disclaimer is localized");
+        Check(CountDialogText(dialog, expectedNotice) == 1, "universal disclaimer is not duplicated before selection: " + theme + "-" + lang);
+        Check(!export.IsEnabled && !apply.IsEnabled && !effect.IsEnabled, "universal actions and effects disabled before choosing a tier");
+        Pump(150);
+        ShotWindow(dialog, "win-preset-universal-" + theme + "-" + lang);
+
+        var tierNames = lang == "zh"
+            ? new[] { "原生（最高画质）", "质量（高画质）", "平衡（画质与帧数均衡）", "性能（更高帧数）", "超级性能（最高帧数）" }
+            : new[] { "Native (Highest quality)", "Quality (High quality)", "Balanced (Quality & FPS balanced)", "Performance (Higher FPS)", "Ultra Performance (Highest FPS)" };
+        Check(tier.Items.Count == 6, "universal chooser has five performance tiers");
+        if (tier.Items.Count != 6) return;
+        for (var i = 0; i < tierNames.Length; i++)
+            Check(object.Equals(tier.Items[i + 1], tierNames[i]), "correct tier order: " + tierNames[i]);
+        tier.SelectedIndex = 3;
+        Check(effect.Items.Count == 7 && effect.SelectedIndex == 0 && !export.IsEnabled && !apply.IsEnabled, "Balanced offers six effects plus placeholder and needs a selection");
+        Pump(150);
+        ShotWindow(dialog, "win-preset-universal-balanced-" + theme + "-" + lang);
+        effect.SelectedIndex = 1;
+        Check(export.IsEnabled, "export enabled after selecting a valid pair");
+        Check(CountDialogText(dialog, expectedNotice) == 1, "universal disclaimer is not duplicated after selecting effect: " + theme + "-" + lang);
+        tier.SelectedIndex = 4;
+        Check(effect.Items.Count == 3 && effect.SelectedIndex == 0 && !export.IsEnabled && !apply.IsEnabled, "Performance offers two effects plus placeholder and resets prior selection");
+        Pump(150);
+        ShotWindow(dialog, "win-preset-universal-performance-" + theme + "-" + lang);
+
+        var wuwa = FindDialogChild<Button>(dialog, b => object.Equals(b.Tag, "wuwa"));
+        Check(wuwa != null, "Wuthering Waves category is present");
+        if (wuwa == null) return;
+        wuwa.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(PickPresetCard(dialog, "al-feibi-wuwa-cutscene"), "Wuthering Waves cutscene preset is present");
+        Pump(150);
+        ShotWindow(dialog, "win-preset-wuwa-cutscene-" + theme + "-" + lang);
+    }
 
     [STAThread]
     static int Main(string[] args)
@@ -260,6 +374,7 @@ static class LauncherSmoke
                         presetDialog.Show();
                         Pump(300);
                         ShotWindow(presetDialog, "win-preset-lib-" + theme + "-" + lang);
+                        PreviewFilterPresets(presetDialog, theme, lang);
                         presetDialog.Close();
                         Pump(100);
                     }
@@ -294,6 +409,19 @@ static class LauncherSmoke
             _window.Width = 1020; Pump(300); Preview("restored-narrow-light-zh");
             _window.Width = 1240; Pump(300);
             string selectedProxy = (string)Member(_controller, "CurrentSelectedProxy");
+            var recommendations = Member(_controller, "_recommendations");
+            var matchProxy = recommendations.GetType().GetMethod("Match");
+            var gameType = matchProxy.GetParameters()[0].ParameterType;
+            var silverPalaceGame = Activator.CreateInstance(gameType);
+            gameType.GetField("Name").SetValue(silverPalaceGame, "白银之城");
+            var silverPalaceProxy = matchProxy.Invoke(recommendations, new[] { silverPalaceGame });
+            Check(silverPalaceProxy != null && (string)Member(silverPalaceProxy, "Preferred") == "winmm.dll" &&
+                (bool)Member(silverPalaceProxy, "IsOverride"), "Silver Palace has a built-in winmm.dll recommendation by title");
+            gameType.GetField("Name").SetValue(silverPalaceGame, "Game");
+            gameType.GetField("Exe").SetValue(silverPalaceGame, @"D:\SilverPalace\Game.exe");
+            silverPalaceProxy = matchProxy.Invoke(recommendations, new[] { silverPalaceGame });
+            Check(silverPalaceProxy != null && (string)Member(silverPalaceProxy, "Id") == "silver-palace",
+                "Silver Palace proxy recommendation also matches the game folder");
             Invoke("SelectProxy", "winmm.dll");
             Invoke("UpdateProxyRecommendation", null);
             Check((string)Member(_controller, "CurrentSelectedProxy") == selectedProxy, "proxy automatically returns to Wiki recommendation");
@@ -589,11 +717,53 @@ static class LauncherSmoke
         Check((string)detectIniKind.Invoke(null, new object[] { "[OtterRR]\nEnabled=true\n" }) == "openrr", "IniProfiles recognizes [OtterRR] as openrr");
         Check((string)detectIniKind.Invoke(null, new object[] { "[OpenRR]\nEnabled=true\n" }) == "openrr", "IniProfiles recognizes legacy [OpenRR] as openrr");
 
+        // Verify OptiScaler.ini profile application repairs dangling TTFFontPath (to local game font or auto)
+        // while preserving any existing font file on disk.
+        var iniDocType = iniProfilesType.GetNestedType("Document", BindingFlags.NonPublic);
+        var iniDocRead = iniDocType.GetMethod("Read", BindingFlags.Static | BindingFlags.Public);
+        var iniDocWithPlugins = iniDocType.GetMethod("WithPlugins", BindingFlags.Instance | BindingFlags.Public, null, new[] { typeof(bool), typeof(string) }, null);
+        var tmpFontGame = Path.Combine(Path.GetTempPath(), "redotter-font-smoke-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(tmpFontGame);
+            var danglingIni = "[Plugins]\r\nLoadAsiPlugins=false\r\n[Menu]\r\nUseHQFont=true\r\nTTFFontPath=Z:\\missing\\openrr-amd\\lang\\fonts\\NotoSansCJKsc-Regular.ttf\r\n";
+            var doc1 = iniDocRead.Invoke(null, new object[] { System.Text.Encoding.UTF8.GetBytes(danglingIni) });
+            var outReset = System.Text.Encoding.UTF8.GetString((byte[])iniDocWithPlugins.Invoke(doc1, new object[] { true, tmpFontGame }));
+            Check(outReset.IndexOf("TTFFontPath=auto", StringComparison.OrdinalIgnoreCase) >= 0, "IniProfiles resets dangling TTFFontPath to auto when no local font exists");
+
+            var srFontDir = Path.Combine(tmpFontGame, @"opensr-amd\lang\fonts");
+            Directory.CreateDirectory(srFontDir);
+            var srFontFile = Path.Combine(srFontDir, "NotoSansCJKsc-Regular.ttf");
+            File.WriteAllText(srFontFile, "font");
+            var outRepaired = System.Text.Encoding.UTF8.GetString((byte[])iniDocWithPlugins.Invoke(doc1, new object[] { true, tmpFontGame }));
+            Check(outRepaired.IndexOf("TTFFontPath=" + Path.GetFullPath(srFontFile), StringComparison.OrdinalIgnoreCase) >= 0, "IniProfiles redirects dangling TTFFontPath to existing local game font");
+
+            var customFont = Path.Combine(tmpFontGame, "custom.ttf");
+            File.WriteAllText(customFont, "custom");
+            var customIni = "[Menu]\r\nTTFFontPath=" + customFont + "\r\n";
+            var doc2 = iniDocRead.Invoke(null, new object[] { System.Text.Encoding.UTF8.GetBytes(customIni) });
+            var outKept = System.Text.Encoding.UTF8.GetString((byte[])iniDocWithPlugins.Invoke(doc2, new object[] { true, tmpFontGame }));
+            Check(outKept.IndexOf("TTFFontPath=" + customFont, StringComparison.OrdinalIgnoreCase) >= 0, "IniProfiles preserves existing custom TTFFontPath");
+        }
+        finally { try { if (Directory.Exists(tmpFontGame)) Directory.Delete(tmpFontGame, true); } catch { } }
+
         var canonMethod = updType.GetMethod("CanonicalReleaseUrl", BindingFlags.Static | BindingFlags.Public);
         Check((string)canonMethod.Invoke(null, new object[] { "v2.2.0" }) == "https://github.com/TheAutomatic/dlss-5-amd-project/releases/tag/v2.2.0", "canonical release URL synthesized");
 
         // Verify DLSSNR-AMD Windows zip staging normalizes upstream paths, preserves compat.json gate, and overlays 32-bit files.
         var shaMethod = updType.GetMethod("Sha256Hex", BindingFlags.Static | BindingFlags.Public);
+        var withFallback = updType.GetMethod("ApplyDlssnrWithFallback", BindingFlags.Static | BindingFlags.NonPublic);
+        var fallbackCalls = 0;
+        Func<bool> fallback = delegate { fallbackCalls++; return true; };
+        Func<Action, bool> badArchive = delegate { throw new InvalidDataException(); };
+        Check((bool)withFallback.Invoke(null, new object[] { true, null, badArchive, fallback }) && fallbackCalls == 1,
+            "DLSSNR retries with the full archive after a pre-activation staging failure");
+        var activationError = new IOException("Activation failed.");
+        Func<Action, bool> badActivation = delegate(Action begin) { begin(); throw activationError; };
+        bool threwActivationError = false;
+        try { withFallback.Invoke(null, new object[] { true, null, badActivation, fallback }); }
+        catch (TargetInvocationException ex) { threwActivationError = ex.InnerException == activationError; }
+        Check(threwActivationError && fallbackCalls == 1, "DLSSNR reports activation failure without downloading the full archive");
         var stageDlssnrMethod = updType.GetMethod("StageDlssnrZips", BindingFlags.Instance | BindingFlags.Public, null,
             new[] { typeof(byte[]), typeof(byte[]), typeof(string), typeof(string), typeof(string), typeof(string) }, null);
         var stageDlssnrWithSrcMethod = updType.GetMethod("StageDlssnrZips", BindingFlags.Instance | BindingFlags.Public, null,
@@ -615,6 +785,74 @@ static class LauncherSmoke
             pe64[0x94] = 0x02; pe64[0x95] = 0x00;
             pe64[0x96] = 0x22; pe64[0x97] = 0x20;
             pe64[0x98] = 0x0B; pe64[0x99] = 0x02;
+            var swapLauncher = updType.GetMethod("ApplyLauncherUpdateZip", BindingFlags.Static | BindingFlags.NonPublic);
+            var currentExe = Path.Combine(tmpUpdRoot, "RedOtter.exe");
+            File.WriteAllText(currentExe, "old launcher");
+            var stagedExe = (byte[])pe64.Clone();
+            stagedExe[0x97] = 0;
+            var launcherZip = BuildSmokeZip(new[] { "OptiScalerNRLauncher.exe" }, new[] { stagedExe });
+            bool sawStagedLauncher = false, ranBeforeSwap = false, cancelledLauncher = false;
+            Action cancelBeforeSwap = delegate
+            {
+                var stages = Directory.GetDirectories(tmpUpdRoot, ".update-stage-*");
+                sawStagedLauncher = stages.Length == 1 && File.Exists(Path.Combine(stages[0], "OptiScalerNRLauncher.exe"));
+                throw new OperationCanceledException();
+            };
+            try { swapLauncher.Invoke(null, new object[] { launcherZip, tmpUpdRoot, currentExe, new Action(delegate { ranBeforeSwap = true; }), false, cancelBeforeSwap }); }
+            catch (TargetInvocationException ex) { cancelledLauncher = ex.InnerException is OperationCanceledException; }
+            Check(sawStagedLauncher && cancelledLauncher && !ranBeforeSwap && File.ReadAllText(currentExe) == "old launcher" &&
+                  Directory.GetDirectories(tmpUpdRoot, ".update-stage-*").Length == 0,
+                "Launcher self-update can cancel after extraction and before swapping files");
+            // Verify RedOtter.exe can apply an update zip containing the legacy OptiScalerNRLauncher.exe entry in-place
+            swapLauncher.Invoke(null, new object[] { launcherZip, tmpUpdRoot, currentExe, null, false, null });
+            Check(File.ReadAllBytes(currentExe).Length == stagedExe.Length &&
+                  File.Exists(currentExe + ".old") && File.ReadAllText(currentExe + ".old") == "old launcher",
+                "RedOtter.exe applies legacy-named OptiScalerNRLauncher.exe update zip entry in-place");
+            // Verify RedOtter.exe also accepts an update zip containing RedOtter.exe directly
+            var launcherZipNew = BuildSmokeZip(new[] { "RedOtter.exe" }, new[] { stagedExe });
+            swapLauncher.Invoke(null, new object[] { launcherZipNew, tmpUpdRoot, currentExe, null, false, null });
+            Check(File.ReadAllBytes(currentExe).Length == stagedExe.Length,
+                "RedOtter.exe accepts RedOtter.exe entry in launcher update zip");
+
+            // Verify rollback/backup/SHA guards on legacy EXE cleanup & non-downgrade target preservation
+            var cleanupArtifacts = updType.GetMethod("CleanupLauncherUpdateArtifacts", BindingFlags.Static | BindingFlags.NonPublic);
+            var shouldOverwriteTarget = updType.GetMethod("ShouldOverwriteTargetExe", BindingFlags.Static | BindingFlags.NonPublic);
+            var migTestDir = Path.Combine(tmpUpdRoot, "mig-guard");
+            Directory.CreateDirectory(migTestDir);
+            var migTarget = Path.Combine(migTestDir, "RedOtter.exe");
+            var migLegacy = Path.Combine(migTestDir, "OptiScalerNRLauncher.exe");
+            File.WriteAllBytes(migTarget, stagedExe);
+            File.WriteAllText(migLegacy, "rolled back old exe");
+            var actualLegacySha = (string)shaMethod.Invoke(null, new object[] { File.ReadAllBytes(migLegacy) });
+            var mismatchSha = (string)shaMethod.Invoke(null, new object[] { System.Text.Encoding.UTF8.GetBytes("different-new-exe") });
+            cleanupArtifacts.Invoke(null, new object[] { migTarget, migLegacy, 0, mismatchSha, false });
+            Check(File.Exists(migLegacy), "CleanupLauncherUpdateArtifacts preserves legacy exe when SHA mismatches (rollback guard)");
+
+            var bakGuardDir = Path.Combine(migTestDir, ".update-backup-smoke");
+            Directory.CreateDirectory(bakGuardDir);
+            cleanupArtifacts.Invoke(null, new object[] { migTarget, migLegacy, 0, actualLegacySha, false });
+            Check(File.Exists(migLegacy), "CleanupLauncherUpdateArtifacts preserves legacy exe while .update-backup-* exists");
+            Directory.Delete(bakGuardDir);
+            cleanupArtifacts.Invoke(null, new object[] { migTarget, migLegacy, 0, actualLegacySha, false });
+            Check(!File.Exists(migLegacy), "CleanupLauncherUpdateArtifacts removes legacy exe when SHA matches and no backup exists");
+
+            File.Copy(asm.Location, migLegacy, true);
+            File.Delete(migTarget);
+            var owMissing = new object[] { migLegacy, migTarget, null };
+            Check((bool)shouldOverwriteTarget.Invoke(null, owMissing) && !string.IsNullOrEmpty((string)owMissing[2]),
+                "ShouldOverwriteTargetExe returns true when RedOtter.exe is missing");
+            File.WriteAllText(migTarget, "corrupt");
+            var owCorrupt = new object[] { migLegacy, migTarget, null };
+            Check((bool)shouldOverwriteTarget.Invoke(null, owCorrupt),
+                "ShouldOverwriteTargetExe returns true when existing target is corrupt");
+            File.WriteAllBytes(migTarget, stagedExe);
+            var owValidDiffSha = new object[] { migLegacy, migTarget, null };
+            Check(!(bool)shouldOverwriteTarget.Invoke(null, owValidDiffSha),
+                "ShouldOverwriteTargetExe preserves existing valid RedOtter.exe unless migrating binary is strictly newer");
+            File.Copy(migLegacy, migTarget, true);
+            var owSameSha = new object[] { migLegacy, migTarget, null };
+            Check(!(bool)shouldOverwriteTarget.Invoke(null, owSameSha),
+                "ShouldOverwriteTargetExe skips rewrite when SHA matches");
             var compatOk = System.Text.Encoding.UTF8.GetBytes("{\"component\":\"dlssnr\",\"layoutSchema\":1,\"minLauncherVersion\":\"2.2.0-alpha2\"}");
             var compatBad = System.Text.Encoding.UTF8.GetBytes("{\"component\":\"dlssnr\",\"layoutSchema\":3}");
             var compatV2 = System.Text.Encoding.UTF8.GetBytes("{\"component\":\"dlssnr\",\"layoutSchema\":2,\"minLauncherVersion\":\"2.3.1-alpha1\"}");
@@ -794,40 +1032,55 @@ static class LauncherSmoke
                 Check(resolveDlssnrMethod.Invoke(bvMgr, null) == null && resolveCfMethod.Invoke(bvMgr, null) == null,
                     "ResolveActive* suppresses override equal to compiled bundled version when bundled-versions.json is absent");
 
-                // DownloadWatchdog: total deadline + low-speed (<16 KB/s over 15s) stall breaker
                 var wdType = updType.GetNestedType("DownloadWatchdog", BindingFlags.NonPublic | BindingFlags.Public);
                 Check(wdType != null, "DownloadWatchdog nested type exists");
-                var wdCtor = wdType.GetConstructor(new[] { typeof(int), typeof(bool), typeof(int), typeof(long) });
+                var wdCtor = wdType.GetConstructor(new[] { typeof(int), typeof(CancellationToken) });
                 var wdCheck = wdType.GetMethod("CheckElapsed", BindingFlags.Instance | BindingFlags.Public);
-                var wdOk = wdCtor.Invoke(new object[] { 60000, true, 15000, 16384L });
-                wdCheck.Invoke(wdOk, new object[] { 15000L, 512L * 1024L });
-                wdCheck.Invoke(wdOk, new object[] { 30000L, 512L * 1024L });
-                Check(true, "DownloadWatchdog allows healthy transfer speed within deadline");
+                var required = 420 * 16L * 1024;
+                var wdOk = wdCtor.Invoke(new object[] { 0, CancellationToken.None });
+                wdCheck.Invoke(wdOk, new object[] { 1000L, required });
+                wdCheck.Invoke(wdOk, new object[] { 420000L, 0L });
+                wdCheck.Invoke(wdOk, new object[] { 420500L, 0L });
+                Check(true, "DownloadWatchdog allows threshold speed after the old total deadline");
+                bool rollingThrew = false;
+                try { wdCheck.Invoke(wdOk, new object[] { 421000L, 0L }); }
+                catch (TargetInvocationException tex) { rollingThrew = tex.InnerException is TimeoutException; }
+                Check(rollingThrew, "DownloadWatchdog ages burst bytes out of the trailing window");
 
-                var wdStall = wdCtor.Invoke(new object[] { 180000, true, 15000, 16384L });
+                var wdStall = wdCtor.Invoke(new object[] { 0, CancellationToken.None });
                 var stalledThrew = false;
                 try
                 {
-                    wdCheck.Invoke(wdStall, new object[] { 10000L, 4096L });
-                    wdCheck.Invoke(wdStall, new object[] { 15000L, 4096L });
+                    wdCheck.Invoke(wdStall, new object[] { 419999L, required - 1 });
+                    wdCheck.Invoke(wdStall, new object[] { 420000L, 0L });
                 }
                 catch (TargetInvocationException tex)
                 {
                     stalledThrew = tex.InnerException is TimeoutException && tex.InnerException.Message.IndexOf("stalled", StringComparison.OrdinalIgnoreCase) >= 0;
                 }
-                Check(stalledThrew, "DownloadWatchdog trips low-speed stall breaker (<16 KB/s for 15s)");
+                Check(stalledThrew, "DownloadWatchdog trips low-speed stall breaker (<16 KB/s for 420s)");
 
-                var wdTotal = wdCtor.Invoke(new object[] { 60000, true, 15000, 16384L });
+                var wdTotal = wdCtor.Invoke(new object[] { 15000, CancellationToken.None });
                 var totalThrew = false;
                 try
                 {
-                    wdCheck.Invoke(wdTotal, new object[] { 60001L, 10L * 1024L * 1024L });
+                    wdCheck.Invoke(wdTotal, new object[] { 15000L, 10L * 1024L * 1024L });
                 }
                 catch (TargetInvocationException tex)
                 {
                     totalThrew = tex.InnerException is TimeoutException && tex.InnerException.Message.IndexOf("timed out", StringComparison.OrdinalIgnoreCase) >= 0;
                 }
-                Check(totalThrew, "DownloadWatchdog enforces total download deadline");
+                Check(totalThrew, "DownloadWatchdog preserves small JSON total deadline");
+
+                using (var cancel = new CancellationTokenSource())
+                {
+                    var wdCancelled = wdCtor.Invoke(new object[] { 0, cancel.Token });
+                    cancel.Cancel();
+                    var cancelledThrew = false;
+                    try { wdCheck.Invoke(wdCancelled, new object[] { 1L, 0L }); }
+                    catch (TargetInvocationException tex) { cancelledThrew = tex.InnerException is OperationCanceledException; }
+                    Check(cancelledThrew, "DownloadWatchdog reports cancellation distinctly from a timeout");
+                }
 
                 // Multi-source sanitizers, slim/full fallback selectors, cross-source activation, and custom manifest isolation
                 var sanitizeManifestMethod = updType.GetMethod("SanitizeManifestUrl", BindingFlags.Static | BindingFlags.Public);
@@ -1001,6 +1254,17 @@ static class LauncherSmoke
                 var otterZip = BuildSmokeZip(new[] { "OptiScaler/plugins/OtterRR.asi", "OtterRR/shaders/s.spv", "OtterRR.ini" }, new[] { pe64, dummySpv, System.Text.Encoding.UTF8.GetBytes("[OtterRR]\nEnabled=true\n") });
                 var otterSha = (string)shaMethod.Invoke(null, new object[] { otterZip });
                 var otterTestMgr = Activator.CreateInstance(updType, new object[] { Path.Combine(migRoot, "otter-v2"), "2.3.1-alpha1" });
+                var cancellableStage = updType.GetMethod("StageOpenRrZip", BindingFlags.Instance | BindingFlags.NonPublic);
+                bool stageCancelled = false;
+                try
+                {
+                    cancellableStage.Invoke(otterTestMgr, new object[] { otterZip, "9.9.0-beta1", otterSha, "2026-12-08",
+                        new Action(delegate { throw new OperationCanceledException(); }) });
+                }
+                catch (TargetInvocationException ex) { stageCancelled = ex.InnerException is OperationCanceledException; }
+                Check(stageCancelled && resolveOpenRrMethod.Invoke(otterTestMgr, null) == null &&
+                      Directory.GetDirectories(Path.Combine(migRoot, "otter-v2"), ".stage-*", SearchOption.AllDirectories).Length == 0,
+                    "Cancelled OtterRR staging cleans up without activating the package");
                 Check((bool)stageOpenRrMethod.Invoke(otterTestMgr, new object[] { otterZip, "9.9.0-beta1", otterSha, "2026-12-08" }),
                     "StageOpenRrZip accepts OtterRR layoutSchema 2 archive (OtterRR.asi + OtterRR/shaders)");
                 var otterPtr = resolveOpenRrMethod.Invoke(otterTestMgr, null);
@@ -1215,6 +1479,27 @@ static class LauncherSmoke
         Pump(400);
         var settingsPage = (FrameworkElement)Find("SettingsPage");
         Check(settingsPage.IsVisible, "clicking UpdateAvailablePill opens Settings");
+        var settingsVerText = ((TextBlock)Find("SettingsVersionText")).Text;
+        var updatesCurVerText = ((TextBlock)Find("UpdatesCurrentVer")).Text;
+        Check(!string.IsNullOrEmpty(settingsVerText) && settingsVerText != "v—" && settingsVerText == updatesCurVerText,
+            "Settings About version (" + settingsVerText + ") matches Updates current version (" + updatesCurVerText + ")");
+
+        var resolveProductVer = _controller.GetType().GetMethod("ResolveProductVersion", BindingFlags.Static | BindingFlags.NonPublic);
+        Check(resolveProductVer != null, "MainController.ResolveProductVersion method exists");
+        Check((string)resolveProductVer.Invoke(null, new object[] { "2.3.4-alpha2", "2.3.4-alpha2", "" }) == "2.3.4-alpha2",
+            "ResolveProductVersion returns matching assembly and adjacent file version");
+        Check((string)resolveProductVer.Invoke(null, new object[] { "2.3.4-alpha2", "", "2.3.3" }) == "2.3.4-alpha2",
+            "ResolveProductVersion prefers newer assembly version over stale ancestor VERSION file");
+        Check((string)resolveProductVer.Invoke(null, new object[] { "2.3.4-alpha2", "2.3.3", "" }) == "2.3.4-alpha2",
+            "ResolveProductVersion does not let stale adjacent VERSION downgrade assembly version");
+        Check((string)resolveProductVer.Invoke(null, new object[] { "2.3.3", "2.3.4-alpha1", "" }) == "2.3.4-alpha1",
+            "ResolveProductVersion picks newer adjacent VERSION over stale assembly version");
+        Check((string)resolveProductVer.Invoke(null, new object[] { "2.3.3", "not-a-version", "" }) == "2.3.3",
+            "ResolveProductVersion ignores invalid adjacent VERSION text");
+        Check((string)resolveProductVer.Invoke(null, new object[] { "", "", "2.3.3" }) == "2.3.3",
+            "ResolveProductVersion falls back to ancestor VERSION when assembly and adjacent are empty");
+        Check((string)resolveProductVer.Invoke(null, new object[] { "", "v2.3.4-alpha1", "2.3.3" }) == "2.3.4-alpha1",
+            "ResolveProductVersion strips leading v and prefers valid adjacent VERSION over ancestor");
         var sv = (ScrollViewer)Find("SettingsScrollViewer");
         var heading = (FrameworkElement)Find("UpdatesSectionHeading");
         if (sv != null && heading != null)
@@ -1228,6 +1513,76 @@ static class LauncherSmoke
         Invoke("SetLanguage", "en");
         if (sv != null && heading != null) { heading.BringIntoView(); Pump(250); }
         Shot("win-updates-settings-light-en", false);
+
+        var controllerType = _controller.GetType();
+        var snapshotField = controllerType.GetField("_lastUpdateSnapshot", BindingFlags.Instance | BindingFlags.NonPublic);
+        var busyTargetField = controllerType.GetField("_updatesBusyTarget", BindingFlags.Instance | BindingFlags.NonPublic);
+        var cancellationField = controllerType.GetField("_updateCancellation", BindingFlags.Instance | BindingFlags.NonPublic);
+        var savedSnapshot = snapshotField.GetValue(_controller);
+        using (var cancellation = new CancellationTokenSource())
+        {
+            try
+            {
+                snapshotField.SetValue(_controller, Activator.CreateInstance(savedSnapshot.GetType()));
+                busyTargetField.SetValue(_controller, "launcher");
+                cancellationField.SetValue(_controller, cancellation);
+                Call("RefreshUpdatesUi");
+                var launcherCancel = (Button)Find("UpdatesDownloadButton");
+                Check(launcherCancel.Visibility == Visibility.Visible && launcherCancel.IsEnabled &&
+                      Convert.ToString(launcherCancel.Content) == "Cancel" &&
+                      ((TextBlock)Find("UpdatesStatusText")).Text == "Downloading…",
+                    "Launcher Cancel and progress survive a snapshot with no eligible update");
+
+                // Exercise two-stage Mochizuki download progress formatting
+                var dlRecvField = controllerType.GetField("_updatesDlReceived", BindingFlags.Instance | BindingFlags.NonPublic);
+                var dlTotField = controllerType.GetField("_updatesDlTotal", BindingFlags.Instance | BindingFlags.NonPublic);
+                var dlStageZhField = controllerType.GetField("_updatesDlStageZh", BindingFlags.Instance | BindingFlags.NonPublic);
+                var dlStageEnField = controllerType.GetField("_updatesDlStageEn", BindingFlags.Instance | BindingFlags.NonPublic);
+                var fmtMeta = controllerType.GetMethod("FormatDownloadProgressMeta", BindingFlags.Instance | BindingFlags.NonPublic);
+                dlStageZhField.SetValue(_controller, "1/2 32 位兼容包");
+                dlStageEnField.SetValue(_controller, "1/2 32-bit compat");
+                dlRecvField.SetValue(_controller, 0L);
+                dlTotField.SetValue(_controller, -1L);
+                Check((string)fmtMeta.Invoke(_controller, new object[] { true }) == "正在连接并下载 1/2 32 位兼容包…" &&
+                      (string)fmtMeta.Invoke(_controller, new object[] { false }) == "Connecting & downloading 1/2 32-bit compat…",
+                    "FormatDownloadProgressMeta formats connecting stage 1/2");
+                dlRecvField.SetValue(_controller, 61L * 1024 * 1024);
+                dlTotField.SetValue(_controller, 122L * 1024 * 1024);
+                Check((string)fmtMeta.Invoke(_controller, new object[] { true }) == "正在下载 1/2 32 位兼容包 · 50% (61.0 / 122.0 MB)…" &&
+                      (string)fmtMeta.Invoke(_controller, new object[] { false }) == "Downloading 1/2 32-bit compat · 50% (61.0 / 122.0 MB)…",
+                    "FormatDownloadProgressMeta formats active stage 1/2 transfer");
+                dlStageZhField.SetValue(_controller, "2/2 64 位主包");
+                dlStageEnField.SetValue(_controller, "2/2 64-bit main");
+                dlRecvField.SetValue(_controller, 63L * 1024 * 1024);
+                dlTotField.SetValue(_controller, 126L * 1024 * 1024);
+                Check((string)fmtMeta.Invoke(_controller, new object[] { true }) == "正在下载 2/2 64 位主包 · 50% (63.0 / 126.0 MB)…",
+                    "FormatDownloadProgressMeta formats stage 2/2 64-bit main");
+                dlStageZhField.SetValue(_controller, "2/2 64 位完整包（兜底）");
+                dlStageEnField.SetValue(_controller, "2/2 64-bit full (fallback)");
+                dlRecvField.SetValue(_controller, 10L * 1024 * 1024);
+                dlTotField.SetValue(_controller, -1L);
+                Check((string)fmtMeta.Invoke(_controller, new object[] { true }) == "正在下载 2/2 64 位完整包（兜底） · 10.0 MB…" &&
+                      (string)fmtMeta.Invoke(_controller, new object[] { false }) == "Downloading 2/2 64-bit full (fallback) · 10.0 MB…",
+                    "FormatDownloadProgressMeta formats unknown-total fallback stage");
+                dlStageZhField.SetValue(_controller, "");
+                dlStageEnField.SetValue(_controller, "");
+                dlRecvField.SetValue(_controller, 0L);
+                dlTotField.SetValue(_controller, -1L);
+                Check((string)fmtMeta.Invoke(_controller, new object[] { true }) == "正在连接并下载…" &&
+                      (string)fmtMeta.Invoke(_controller, new object[] { false }) == "Connecting & downloading…",
+                    "FormatDownloadProgressMeta preserves single-package connecting label");
+            }
+            finally
+            {
+                snapshotField.SetValue(_controller, savedSnapshot);
+                busyTargetField.SetValue(_controller, "");
+                cancellationField.SetValue(_controller, null);
+                controllerType.GetField("_updatesDlStageZh", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(_controller, "");
+                controllerType.GetField("_updatesDlStageEn", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(_controller, "");
+                controllerType.GetField("_updatesDlReceived", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(_controller, 0L);
+                controllerType.GetField("_updatesDlTotal", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(_controller, -1L);
+            }
+        }
 
         Invoke("SetTheme", "dark");
         Invoke("SetLanguage", "zh");
@@ -1691,6 +2046,17 @@ static class LauncherSmoke
         Check(!((Button)Find("IniExportButton")).IsEnabled, "OptiScaler export disabled without any source");
         Check(!(bool)Call("SaveAsiProfile", "Missing"), "missing dlssnr INI blocks profile save");
         Check(((TextBlock)Find("IniProfileStatus")).Text.Contains("dlssnr-amd.ini"), "missing ASI profile reports noasi");
+        var mochiPresetBtn = (Button)Find("MochiShareCodeButton");
+        var styleOutBtn = (Button)Find("StyleOutButton");
+        var styleInBtn = (Button)Find("StyleInButton");
+        Check(mochiPresetBtn.IsVisible && mochiPresetBtn.IsEnabled && PanelLabelText(mochiPresetBtn.Content) == "预设库",
+            "MochiShareCodeButton displays 预设库 and stays enabled without dlssnr-amd.ini (zh)");
+        Check(styleOutBtn.IsVisible && styleInBtn.IsVisible && !styleOutBtn.IsEnabled && !styleInBtn.IsEnabled,
+            "StyleOutButton and StyleInButton are disabled without dlssnr-amd.ini");
+        Invoke("SetLanguage", "en");
+        Check(PanelLabelText(mochiPresetBtn.Content) == "Presets" && mochiPresetBtn.IsEnabled,
+            "MochiShareCodeButton displays Presets and stays enabled without dlssnr-amd.ini (en)");
+        Invoke("SetLanguage", "zh");
         File.WriteAllText(opti, "[OptiScaler]\r\nName=legacy\r\n[Plugins]\r\nLoadAsiPlugins=true\r\n");
         Check((bool)Call("SaveIniProfile", "Existing OptiScaler profile"), "existing OptiScaler profile store remains usable");
         var optiBytes = File.ReadAllBytes(opti);
@@ -1720,14 +2086,31 @@ static class LauncherSmoke
         Check((string)Member(asiStore, "RootDirectory") != (string)Member(optiStore, "RootDirectory"), "profile stores have independent folders");
         var builtInType = _controller.GetType().Assembly.GetType("OptScalerNR.Launcher.BuiltInAsiPresets", true);
         var builtInPresets = (Array)builtInType.GetField("All").GetValue(null);
-        Check(builtInPresets.Length == 15, "fifteen built-in Al菲比 presets registered");
+        Check(builtInPresets.Length == 36, "fifteen original presets, eighteen universal variants, a cutscene preset and two Silver Palace presets registered");
         var shareType = _controller.GetType().Assembly.GetType("OptScalerNR.Launcher.MochizukiShareCode", true);
         var decodeMethod = shareType.GetMethod("Decode", new[] { typeof(string) });
+        var applyMethod = shareType.GetMethod("Apply", new[] { typeof(byte[]), typeof(string) });
+        var compressionBaseline = System.Text.Encoding.UTF8.GetBytes("[RenoDX]\nNRSpatialCompression=0\n[Layer2]\nNRSpatialCompression=0\n");
         foreach (var presetObj in builtInPresets)
         {
             var code = (string)presetObj.GetType().GetMethod("GetShareCode").Invoke(presetObj, null);
             var decoded = decodeMethod.Invoke(null, new object[] { code });
-            Check(decoded != null && !string.IsNullOrEmpty(code), "built-in preset encodes/decodes cleanly: " + presetObj.GetType().GetField("Id").GetValue(presetObj));
+            var presetId = (string)presetObj.GetType().GetField("Id").GetValue(presetObj);
+            var mTagZh = (string)presetObj.GetType().GetField("ModelTagZh").GetValue(presetObj);
+            var mTagEn = (string)presetObj.GetType().GetField("ModelTagEn").GetValue(presetObj);
+            Check((mTagZh == "Small" || mTagZh == "Silver") && mTagZh == mTagEn, "built-in preset uses unified Small/Silver tag: " + presetId);
+            Check(decoded != null && !string.IsNullOrEmpty(code), "built-in preset encodes/decodes cleanly: " + presetId);
+            var silverPalace = presetId == "al-feibi-silver-palace-hyperreal" || presetId == "al-feibi-silver-palace-hyperreal-2";
+            if (silverPalace || presetId == "al-feibi-wuwa-cutscene")
+            {
+                var merged = System.Text.Encoding.UTF8.GetString((byte[])applyMethod.Invoke(null, new object[] { compressionBaseline, code }));
+                var layer2 = merged.Substring(merged.IndexOf("[Layer2]", StringComparison.Ordinal));
+                var enabled = silverPalace;
+                Check(layer2.Contains("NRSpatialCompression=" + (enabled ? "1" : "0") + "\n") &&
+                    (!enabled || !layer2.Contains("NRSpatialCompression=0\n")) &&
+                    merged.Substring(0, merged.IndexOf("[Layer2]", StringComparison.Ordinal)).Contains("NRSpatialCompression=0\n"),
+                    "Layer2 spatial compression merge: " + presetId);
+            }
         }
         var detectCat = builtInType.GetMethod("DetectCategory", new[] { typeof(string), typeof(string), typeof(string), typeof(string) });
         Check((string)detectCat.Invoke(null, new object[] { "3513350", "", "", "" }) == "wuwa", "DetectCategory matches WuWa by Steam AppID");
@@ -1745,8 +2128,11 @@ static class LauncherSmoke
         Check((string)detectCat.Invoke(null, new object[] { "", @"D:\Games\SomeOtherUEGame\Client-Win64-Shipping.exe", @"D:\Games\SomeOtherUEGame", "Some Other Game" }) == "", "DetectCategory does not false-match generic Client-Win64-Shipping.exe");
         Check((string)detectCat.Invoke(null, new object[] { "", @"D:\鸣潮\Wuthering Waves Game\Client-Win64-Shipping.exe", @"D:\鸣潮", "鸣潮" }) == "wuwa", "DetectCategory matches WuWa CN by path/title");
         Check((string)detectCat.Invoke(null, new object[] { "", @"D:\影之刃零\Game.exe", @"D:\影之刃零", "影之刃零" }) == "pbz", "DetectCategory matches Phantom Blade Zero CN by path/title");
+        Check((string)detectCat.Invoke(null, new object[] { "", "", "", "白银之城" }) == "silver-palace", "DetectCategory matches Silver Palace by localized title");
+        Check((string)detectCat.Invoke(null, new object[] { "", @"D:\SilverPalace\Game.exe", "", "" }) == "silver-palace", "DetectCategory matches Silver Palace by path");
         var presetLibBtn = (Button)Find("PresetLibraryButton");
-        Check(presetLibBtn.IsVisible && presetLibBtn.IsEnabled && ((string)presetLibBtn.Content).Contains("15"), "PresetLibraryButton visible with 15-preset count");
+        Check(presetLibBtn.IsVisible && presetLibBtn.IsEnabled && ((string)presetLibBtn.Content).Contains("19"), "PresetLibraryButton visible with 19 preset cards");
+        Check(styleOutBtn.IsEnabled && styleInBtn.IsEnabled, "StyleOutButton and StyleInButton become enabled once dlssnr-amd.ini exists");
         Check(((ComboBox)Find("IniProfileCombo")).Items.Count == 2 && ((ComboBox)Find("AsiProfileCombo")).Items.Count == 2, "both profile dropdowns stay pure (current + user profiles)");
         var changed = "[NR]\r\nEnabled=false\r\n";
         File.WriteAllText(asi, changed);

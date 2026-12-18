@@ -22,6 +22,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import sqlite3
 import ssl
 import struct
@@ -281,6 +282,7 @@ class TestDetection(unittest.TestCase):
         self.assertEqual(library.detect_install(d), {
             "installed": False, "route": None, "entries": 0, "foreign": None,
             "model": None, "style": None, "nr": False, "openrr": False, "cameraFilters": False,
+            "opensr": False,
             "optipatcher": False, "openrrSpoof": "auto",
         })
 
@@ -513,7 +515,7 @@ class TestApiSecurity(unittest.TestCase):
     def test_presets_api(self):
         status, info = self.c.call("/api/info")
         self.assertEqual(status, 200)
-        self.assertEqual(len(info["presets"]), 15)
+        self.assertEqual(len(info["presets"]), 36)
         self.assertTrue(len(info["presetCategories"]) >= 10)
         self.assertTrue(all(p["author"] == "Al菲比" for p in info["presets"]))
 
@@ -562,10 +564,99 @@ class TestApiSecurity(unittest.TestCase):
         ini.unlink()
         (folder / applied["backup"]).unlink()
 
+    def test_filter_presets_variants_and_api(self):
+        status, info = self.c.call("/api/info")
+        self.assertEqual(status, 200)
+        variants = [pr for pr in info["presets"] if pr["tierZh"]]
+        tiers = {}
+        for pr in variants:
+            tiers.setdefault((pr["tierZh"], pr["tierEn"]), []).append(pr)
+            self.assertEqual(pr["category"], "universal")
+        self.assertEqual([(zh, en, len(items)) for (zh, en), items in tiers.items()], [
+            ("原生", "Native", 4), ("质量", "Quality", 4), ("平衡", "Balanced", 6),
+            ("性能", "Performance", 2), ("超级性能", "Ultra Performance", 2),
+        ])
+        cutscene = next(pr for pr in info["presets"] if pr["id"] == "al-feibi-wuwa-cutscene")
+        self.assertEqual(cutscene["category"], "wuwa")
+        self.assertIn("CameraFilters", cutscene["gameNoticeEn"])
+        variant_id = "al-feibi-filter-performance-single-texture"
+        for pr in variants + [cutscene]:
+            status, raw = self.c.call("/api/preset/export?id=steam:1001&preset=" + pr["id"], raw=True)
+            self.assertEqual(status, 200)
+            self.assertEqual((pr["modelTagZh"], pr["modelTagEn"]), ("Small", "Small"))
+            self.assertIn(b"Model = CC_SMALL_FP8_OPTIMIZED\n", raw)
+            self.assertIn(b"[CC_SMALL_FP8_OPTIMIZED]\nLayers = 3\n", raw)
+            self.assertIn(b"[Layer1]\n", raw)
+            self.assertEqual(b"[Layer2]\n" in raw, not "-single-" in pr["id"])
+        status, game = self.c.call("/api/game?id=steam:1001")
+        self.assertEqual(status, 200)
+        folder = Path(game["game"]["folder"])
+        ini = folder / "dlssnr-amd.ini"
+        original = b"[GPU]\nArchitecture = custom\n[NRControl]\nMenuKey = F9\nLanguage = zh-CN\n[Layer2]\nEnabled = 1\n"
+        ini.write_bytes(original)
+        status, applied = self.c.call("/api/preset/apply", {"id": "steam:1001", "presetId": variant_id})
+        self.assertEqual(status, 200, applied)
+        self.assertEqual((folder / applied["backup"]).read_bytes(), original)
+        updated = ini.read_bytes()
+        self.assertIn(b"Model=CC_SMALL_FP8_OPTIMIZED", updated)
+        self.assertIn(b"[CC_SMALL_FP8_OPTIMIZED]\nLayers=3", updated)
+        self.assertIn(b"Placement=before", updated)
+        self.assertIn(b"MenuKey = F9", updated)
+        self.assertIn(b"Architecture = custom", updated)
+        ini.unlink()
+        (folder / applied["backup"]).unlink()
+
+    def test_silver_palace_preset(self):
+        status, info = self.c.call("/api/info")
+        self.assertEqual(status, 200)
+        category = next(c for c in info["presetCategories"] if c["id"] == "silver-palace")
+        self.assertEqual((category["labelZh"], category["labelEn"]), ("白银之城", "Silver Palace"))
+        preset_id = "al-feibi-silver-palace-hyperreal"
+        pr = next(pr for pr in info["presets"] if pr["id"] == preset_id)
+        self.assertEqual((pr["category"], pr["tierZh"]), ("silver-palace", None))
+        self.assertEqual(pr["requiredModels"], ["CC_SMALL_FP8_OPTIMIZED.bin"])
+        self.assertEqual((pr["modelTagZh"], pr["modelTagEn"]), ("Small", "Small"))
+
+        status, raw = self.c.call("/api/preset/export?preset=" + preset_id, raw=True)
+        self.assertEqual(status, 200)
+        self.assertRegex(raw, rb"Model\s*=\s*CC_SMALL_FP8_OPTIMIZED\b")
+        self.assertRegex(raw, rb"\[CC_SMALL_FP8_OPTIMIZED\]\s+Layers\s*=\s*3\b")
+        self.assertRegex(raw, rb"\[Layer1\]\s+Enabled\s*=\s*1\s+Processing\s*=\s*wilsjo2\s+Placement\s*=\s*before")
+        self.assertRegex(raw, rb"\[Layer2\]\s+Enabled\s*=\s*1\s+Processing\s*=\s*RenoDX\s+Placement\s*=\s*before")
+        self.assertRegex(raw, rb"WorkingScale\s*=\s*0\.75\b")
+        base = b"[RenoDX]\nNRSpatialCompression=0\n[Layer2]\nNRSpatialCompression=0\n"
+        merged = presets.apply_preset_bytes(base, presets.get_preset(preset_id))
+        self.assertEqual(merged.count(b"NRSpatialCompression=0\n"), 1)
+        self.assertRegex(merged, rb"\[Layer2\][^\[]*\nNRSpatialCompression=1\n")
+        previous = presets.apply_preset_bytes(base, presets.get_preset("al-feibi-wuwa-cutscene"))
+        self.assertEqual(previous.count(b"NRSpatialCompression=0\n"), 2)
+
+    def test_silver_palace_preset_2(self):
+        preset_id = "al-feibi-silver-palace-hyperreal-2"
+        status, info = self.c.call("/api/info")
+        self.assertEqual(status, 200)
+        pr = next(pr for pr in info["presets"] if pr["id"] == preset_id)
+        self.assertEqual((pr["category"], pr["author"], pr["tierZh"]), ("silver-palace", "Al菲比", None))
+        self.assertEqual(pr["requiredModels"], ["CC_SMALL_FP8_OPTIMIZED.bin"])
+        self.assertEqual((pr["modelTagZh"], pr["modelTagEn"]), ("Small", "Small"))
+
+        status, raw = self.c.call("/api/preset/export?preset=" + preset_id, raw=True)
+        self.assertEqual(status, 200)
+        self.assertRegex(raw, rb"\[Layer1\][^\[]*\nLocalTone\s*=\s*0\.65\b")
+        self.assertRegex(raw, rb"\[Layer2\][^\[]*\nNRLocalTone\s*=\s*0\.20\b")
+        base = b"[RenoDX]\nNRSpatialCompression=1\n[Layer2]\nNRSpatialCompression=0\n"
+        merged = presets.apply_preset_bytes(base, presets.get_preset(preset_id))
+        self.assertRegex(merged, rb"\[RenoDX\][^\[]*\nNRSpatialCompression=1\n")
+        self.assertRegex(merged, rb"\[Layer2\][^\[]*\nNRSpatialCompression=1\n")
+
 
 class TestPresets(unittest.TestCase):
     def test_all_fifteen_presets_merge_and_metadata(self):
-        self.assertEqual(len(presets.PRESETS), 15)
+        original = [pr for pr in presets.PRESETS if not pr.get("tierZh") and pr["id"] not in {
+            "al-feibi-wuwa-cutscene", "al-feibi-silver-palace-hyperreal",
+            "al-feibi-silver-palace-hyperreal-2",
+        }]
+        self.assertEqual(len(original), 15)
         valid_cats = {c["id"] for c in presets.CATEGORIES} - {"all"}
         base = (
             b"; header comment\r\n"
@@ -578,7 +669,7 @@ class TestPresets(unittest.TestCase):
             b"[NRControl]\r\nMenuKey = F10\r\nLanguage = zh-CN\nLayers = 0\r\n"
             b"[Layer3]\r\nToggleKey = F12\r\nEnabled = 1\r\nProcessing = RenoDX\r\n"
         )
-        for pr in presets.PRESETS:
+        for pr in original:
             self.assertEqual(pr["author"], "Al菲比")
             self.assertIn(pr["category"], valid_cats)
             if pr["category"] == "universal":
@@ -621,6 +712,8 @@ class TestPresets(unittest.TestCase):
         self.assertEqual(presets.detect_category({"id": "steam:1685960"}), "fallendoll")
         self.assertEqual(presets.detect_category({"appid": "292030"}), "witcher3")
         self.assertEqual(presets.detect_category({"appid": "4115450"}), "pbz")
+        self.assertEqual(presets.detect_category({"name": "白银之城"}), "silver-palace")
+        self.assertEqual(presets.detect_category({"exe": "/games/SilverPalace/Game.exe"}), "silver-palace")
         self.assertEqual(presets.detect_category({"exe": "/games/FallenDoll/Binaries/Win64/FallenDoll-Win64-Shipping.exe"}), "fallendoll")
         self.assertEqual(presets.detect_category({"exe": "/games/The Witcher 3/bin/x64_dx12/witcher3.exe"}), "witcher3")
         self.assertEqual(presets.detect_category({"exe": "/games/PBZ/PBZ.exe"}), "pbz")
@@ -630,6 +723,184 @@ class TestPresets(unittest.TestCase):
 
 
 class TestUpdates(unittest.TestCase):
+    def test_cancel_interrupts_http_proxy_connect(self):
+        self._assert_cancel_interrupts_http_proxy_connect(system=False)
+
+    def test_cancel_interrupts_authenticated_system_proxy_connect(self):
+        self._assert_cancel_interrupts_http_proxy_connect(system=True)
+
+    def test_cancel_interrupts_system_proxy_tls_handshake(self):
+        self._assert_cancel_interrupts_http_proxy_connect(system=True, tls=True)
+
+    def _assert_cancel_interrupts_http_proxy_connect(self, system, tls=False):
+        transfer = updates.UpdateTransfer()
+        with socket.socket() as proxy:
+            proxy.bind(("127.0.0.1", 0))
+            proxy.listen()
+            proxy.settimeout(3)
+            observed = []
+
+            def wait_for_connect():
+                with proxy.accept()[0] as conn:
+                    conn.settimeout(3)
+                    request = bytearray()
+                    while b"\r\n\r\n" not in request:
+                        chunk = conn.recv(4096)
+                        if not chunk:
+                            return
+                        request.extend(chunk)
+                    if tls:
+                        conn.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                        if not conn.recv(4096).startswith(b"\x16"):
+                            return
+                    transfer.cancel()
+                    try:
+                        while conn.recv(4096):
+                            pass
+                    except TimeoutError:
+                        return
+                    observed.append(bytes(request))
+
+            worker = threading.Thread(target=wait_for_connect)
+            worker.start()
+            try:
+                port = proxy.getsockname()[1]
+                config = {"mode": "system"} if system else {"mode": "http", "host": "127.0.0.1", "port": port}
+                with patch.object(urllib.request, "getproxies", return_value={
+                    "https": f"http://user:pass@127.0.0.1:{port}",
+                }), patch.object(urllib.request, "proxy_bypass", return_value=False), self.assertRaises(updates.DownloadCancelled):
+                    updates._http_get_bytes(
+                        "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v1/test.zip",
+                        updates.MAX_DLSSNR_ARCHIVE_BYTES, timeout=None, transfer=transfer,
+                        proxy=config,
+                    )
+            finally:
+                worker.join(3)
+            self.assertEqual(len(observed), 1)
+            if system:
+                self.assertIn(b"proxy-authorization: basic dxnlcjpwyxnz\r\n", observed[0].lower())
+
+    def test_apply_is_not_cancellable_while_building_the_final_status(self):
+        for target in ("presetsOverlay", "all"):
+            with self.subTest(target=target), tempfile.TemporaryDirectory() as td:
+                transfer = updates.UpdateTransfer()
+                mgr = updates.UpdateManager(Path(td), None)
+                mgr._state.update(manifest={"presetsOverlay": {}}, checkedAt=1)
+                observed = []
+
+                def apply_one(key, *args, transfer, bulk):
+                    observed.append((key, transfer.cancellable))
+                    transfer.begin_commit()
+                    return True
+
+                def status(**kwargs):
+                    if observed:
+                        self.assertFalse(transfer.cancel())
+                    return {"state": "ok", "items": {"presetsOverlay": {"updateAvailable": True}}}
+
+                with patch.object(mgr, "status", side_effect=status), \
+                     patch.object(mgr, "check", return_value={"state": "ok"}), \
+                     patch.object(updates, "_network_disabled", return_value=False), \
+                     patch.object(mgr, "_apply_one", side_effect=apply_one):
+                    result = mgr.apply(target, transfer=transfer)
+                self.assertFalse(result.get("cancelled"))
+                self.assertEqual(result["updated"], [key for key, _ in observed])
+                self.assertEqual(len(observed), 1 if target != "all" else 7)
+                self.assertTrue(all(cancellable for _, cancellable in observed))
+
+    def test_opensr_accepts_launcher_repository_release_asset(self):
+        with tempfile.TemporaryDirectory() as td:
+            mgr = updates.UpdateManager(Path(td), None)
+            asset = f"https://github.com/{updates.REPO_OWNER}/{updates.REPO_NAME}/releases/download/v1/OpenSR.zip"
+            doc = {"schema": 1, "opensr": {"url": asset, "version": "1.0.0", "sha256": "a" * 64}}
+            self.assertEqual(mgr._validate_manifest(doc)["opensr"]["url"], asset)
+
+    def test_bulk_apply_skips_plugins_omitted_by_community_manifest(self):
+        with tempfile.TemporaryDirectory() as td:
+            mgr = updates.UpdateManager(Path(td), None)
+            url = "https://example.org/manifest.json"
+            mgr.set_sources(url)
+            with patch.object(updates, "_network_disabled", return_value=False), \
+                 patch.object(updates, "_http_get_bytes", return_value=(200, b'{"schema":1}', {})) as fetch:
+                result = mgr.apply("all")
+                self.assertEqual(fetch.call_args.args[0], url)
+                self.assertEqual(result["status"]["state"], "ok")
+                for key in ("openrr", "opensr", "cameraFilters"):
+                    self.assertIn(key, result["skipped"])
+                    self.assertNotIn(key, result["errors"])
+                with self.assertRaisesRegex(ValueError, "No manifest entry for opensr"):
+                    mgr.apply("opensr")
+
+    def test_bulk_apply_reports_invalid_plugin_from_community_manifest(self):
+        with tempfile.TemporaryDirectory() as td:
+            mgr = updates.UpdateManager(Path(td), None)
+            mgr.set_sources("https://example.org/manifest.json")
+            doc = {
+                "schema": 1,
+                "opensr": {"version": "0.1.2plus2", "url": "https://example.org/OpenSR.zip", "sha256": "malformed"},
+            }
+            with patch.object(updates, "_network_disabled", return_value=False), \
+                 patch.object(updates, "_http_get_bytes", return_value=(200, json.dumps(doc).encode(), {})):
+                result = mgr.apply("all")
+                self.assertEqual(result["status"]["state"], "ok")
+                self.assertNotIn("opensr", result["skipped"])
+                self.assertEqual(result["errors"]["opensr"], "Invalid manifest entry for opensr.")
+
+    def test_bulk_apply_skips_omitted_plugins_from_same_version_cached_manifest(self):
+        with tempfile.TemporaryDirectory() as td:
+            pkg = Package(None)
+            mgr = updates.UpdateManager(Path(td), pkg)
+            mgr.set_sources("https://example.org/manifest.json")
+            mgr._state.update(
+                manifest={"schema": 1, "launcher": {}},
+                manifestEtag='"old"',
+                manifestLauncherVersion=pkg.version,
+            )
+            with patch.object(updates, "_network_disabled", return_value=False), \
+                 patch.object(updates, "_http_get_bytes", return_value=(304, None, {})) as fetch:
+                result = mgr.apply("all")
+                self.assertEqual(fetch.call_args.kwargs["etag"], '"old"')
+                self.assertEqual(result["status"]["state"], "ok")
+                for key in ("openrr", "opensr", "cameraFilters"):
+                    self.assertIn(key, result["skipped"])
+                    self.assertNotIn(key, result["errors"])
+
+    def test_cancel_interrupts_blocked_download_without_mirror_fallback(self):
+        transfer = updates.UpdateTransfer()
+        reading = threading.Event()
+
+        with tempfile.TemporaryDirectory() as td:
+            reader, writer = socket.socketpair()
+            with reader, writer:
+                reader.settimeout(3)
+
+                def open_response(*args, watchdog, **kwargs):
+                    watchdog.transfer.bind(reader)
+                    watchdog.set_length(1024)
+                    watchdog.record(128)
+                    reading.set()
+                    return 200, {}, reader.recv(1024)
+
+                def cancel():
+                    if reading.wait(2):
+                        transfer.cancel()
+
+                worker = threading.Thread(target=cancel)
+                worker.start()
+                try:
+                    mgr = updates.UpdateManager(Path(td), None)
+                    with patch.object(updates, "_open_https_once", side_effect=open_response) as request:
+                        with self.assertRaises(updates.DownloadCancelled):
+                            mgr._download_with_fallback(
+                                "https://github.com/TheAutomatic/DLSSNR-AMD/releases/download/v1/test.zip",
+                                updates.MAX_DLSSNR_ARCHIVE_BYTES, None, "https://mirror.example", {"mode": "direct"},
+                                transfer=transfer,
+                            )
+                        request.assert_called_once()
+                    self.assertEqual(transfer.progress, (128, 1024))
+                finally:
+                    worker.join()
+
     def test_semver_natural_prerelease_order(self):
         ordered = ["2.1.0", "2.1.1-dev", "2.1.1-alpha4", "2.1.1-alpha10", "2.1.1-beta1", "2.1.1-rc1", "2.1.1", "2.1.2-alpha1"]
         for i in range(len(ordered) - 1):
@@ -727,6 +998,19 @@ class TestUpdates(unittest.TestCase):
         tls._ssl_obj = Mock()
         tls._ssl_obj.read.side_effect = ssl.SSLZeroReturnError
         self.assertEqual(tls.recv(10), b"")
+
+    def test_chunked_proxy_json_checks_remaining_time_during_framing(self):
+        stream = Mock()
+        stream.recv.side_effect = [
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1",
+            b"\r",
+        ]
+        with patch.object(updates.time, "monotonic", side_effect=[0, 0, 1, 2, 3]):
+            watchdog = updates._DownloadWatchdog(3)
+            with self.assertRaisesRegex(TimeoutError, "timed out"):
+                updates._read_http_response(stream, "GET", updates.MAX_JSON_BYTES, watchdog)
+        self.assertEqual([c.args[0] for c in stream.settimeout.call_args_list], [3, 1])
+        self.assertEqual(watchdog.transfer.progress, (0, 0))
 
     def test_invalid_manifest_url_keeps_valid_component_sources(self):
         with tempfile.TemporaryDirectory() as td:
@@ -921,12 +1205,65 @@ class TestUpdates(unittest.TestCase):
                 with fixture.app.operation():
                     status, result = fixture.client.call("/api/install", {})
                     self.assertEqual((status, result["error"]), (409, "busy"))
+                with fixture.app.update_operation("test-transfer") as transfer:
+                    transfer.progress = (128, 1024)
+                    _, progress = fixture.client.call("/api/updates/progress?id=test-transfer")
+                    self.assertEqual(progress, {"active": True, "received": 128, "total": 1024, "cancellable": True})
+                    _, result = fixture.client.call("/api/updates/cancel", {"transferId": "other-transfer"})
+                    self.assertFalse(result["ok"])
+                    transfer.begin_commit()
+                    _, progress = fixture.client.call("/api/updates/progress?id=test-transfer")
+                    self.assertFalse(progress["cancellable"])
+                    _, result = fixture.client.call("/api/updates/cancel", {"transferId": "test-transfer"})
+                    self.assertFalse(result["ok"])
+                    transfer.check()
+                    transfer.begin_next_target()
+                    _, result = fixture.client.call("/api/updates/cancel", {"transferId": "test-transfer"})
+                    self.assertTrue(result["ok"])
+                    with self.assertRaises(updates.DownloadCancelled):
+                        transfer.check()
+                _, progress = fixture.client.call("/api/updates/progress?id=test-transfer")
+                self.assertFalse(progress["active"])
                 fixture.app.jobs.start("install", None, {}, runner=lambda _: (release.wait(5), 0)[1])
                 status, result = fixture.client.call("/api/updates/reset", {"target": "dlssnr"})
                 self.assertEqual((status, result["error"]), (409, "busy"))
             finally:
                 release.set()
                 fixture.close()
+
+    def test_quit_interrupts_active_update_before_waiting_for_operation_lock(self):
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td)
+            fixture = ServerFixture(None, home, home / "state.json")
+            ready = threading.Event()
+            interrupted = threading.Event()
+            reader, writer = socket.socketpair()
+            with reader, writer:
+                reader.settimeout(3)
+
+                def run_update():
+                    with fixture.app.update_operation("test-transfer") as transfer:
+                        transfer.bind(reader)
+                        ready.set()
+                        try:
+                            reader.recv(1024)
+                            transfer.check()
+                        except updates.DownloadCancelled:
+                            interrupted.set()
+                        except TimeoutError:
+                            pass
+
+                worker = threading.Thread(target=run_update)
+                worker.start()
+                try:
+                    self.assertTrue(ready.wait(1))
+                    self.assertEqual(fixture.client.call("/api/quit", {}), (200, {"ok": True}))
+                    self.assertTrue(interrupted.wait(1))
+                    fixture.thread.join(1)
+                    self.assertFalse(fixture.thread.is_alive())
+                finally:
+                    worker.join()
+                    fixture.close()
 
     def test_updates_api_security_and_offline_isolation(self):
         old_env = os.environ.get("OPTISCALER_NO_NETWORK")
@@ -1010,17 +1347,20 @@ class TestUpdates(unittest.TestCase):
         self.assertTrue(s4.startswith(b"\x04\x01\x01\xbb\x00\x00\x00\x01\x00github.com\x00"))
         s5 = updates._build_socks5_connect_request("github.com", 443)
         self.assertEqual(s5, b"\x05\x01\x00\x03\x0agithub.com\x01\xbb")
-        # DownloadWatchdog enforces both total deadline and low-speed (<16 KB/s for 15s) stall breaker
-        wd_ok = updates._DownloadWatchdog(60.0, enable_stall=True, stall_window_s=15.0, min_bytes_per_sec=16384.0)
-        wd_ok.check_elapsed(15.0, 512 * 1024)
-        wd_ok.check_elapsed(30.0, 512 * 1024)
-        wd_stall = updates._DownloadWatchdog(180.0, enable_stall=True, stall_window_s=15.0, min_bytes_per_sec=16384.0)
-        wd_stall.check_elapsed(10.0, 4096)
+        required = 420 * 16 * 1024
+        wd_ok = updates._DownloadWatchdog(None)
+        wd_ok.check_elapsed(1.0, required)
+        wd_ok.check_elapsed(420.0, 0)
+        wd_ok.check_elapsed(420.5, 0)
         with self.assertRaises(TimeoutError):
-            wd_stall.check_elapsed(15.0, 4096)
-        wd_total = updates._DownloadWatchdog(60.0, enable_stall=True, stall_window_s=15.0, min_bytes_per_sec=16384.0)
+            wd_ok.check_elapsed(421.0, 0)
+        wd_stall = updates._DownloadWatchdog(None)
+        wd_stall.check_elapsed(419.9, required - 1)
         with self.assertRaises(TimeoutError):
-            wd_total.check_elapsed(60.1, 10 * 1024 * 1024)
+            wd_stall.check_elapsed(420.0, 0)
+        wd_total = updates._DownloadWatchdog(15.0)
+        with self.assertRaises(TimeoutError):
+            wd_total.check_elapsed(15.1, 10 * 1024 * 1024)
 
     def test_stage2_component_hot_updates_and_launcher_self_update(self):
         import io as _io
@@ -1041,6 +1381,7 @@ class TestUpdates(unittest.TestCase):
             (pkg_root / "OptiScaler-NR-package.json").write_text(json.dumps({
                 "version": "2.1.1-alpha6", "arch": "x86_64", "bits": 64,
                 "upstreamVersion": "0.1.0m8", "openrrVersion": "0.1.7.1plus6", "cameraFiltersVersion": "1.1.2m1",
+                "opensrVersion": "0.1.2plus1",
             }), encoding="utf-8")
             (pkg_root / "optiscaler" / "release" / "OptiScaler.dll").write_bytes(b"OPTI")
             (pkg_root / "dlssnr-amd" / "lang" / "zh-CN.txt").write_text("zh", encoding="utf-8")
@@ -1053,6 +1394,8 @@ class TestUpdates(unittest.TestCase):
             struct.pack_into("<H", pe_buf, 0x98, 0x020B)
             pe64 = bytes(pe_buf)
             (pkg_root / "optiscaler" / "asi" / "openrr-amd.asi").write_bytes(pe64)
+            (pkg_root / "optiscaler" / "asi" / "opensr-amd.asi").write_bytes(pe64)
+            (pkg_root / "opensr-amd" / "shaders").mkdir(parents=True)
             (pkg_root / "optiscaler" / "asi" / "CameraFilters.asi").write_bytes(pe64)
             (pkg_root / "optiscaler" / "asi" / "OptiPatcher.asi").write_bytes(pe64)
             (pkg_root / "optiscaler" / "asi" / "dlssnr-amd.asi").write_bytes(pe64)
@@ -1125,6 +1468,31 @@ class TestUpdates(unittest.TestCase):
                 zf.writestr("compat.json", json.dumps({"component": "cameraFilters", "layoutSchema": 2}))
             with self.assertRaises(ValueError):
                 mgr._stage_camera_filters_archive(bad_cf_zip.getvalue(), "1.2.0", hashlib.sha256(bad_cf_zip.getvalue()).hexdigest(), "2026-12-02")
+
+            osr_buf = _io.BytesIO()
+            with zipfile.ZipFile(osr_buf, "w") as zf:
+                zf.writestr("OptiScaler/plugins/opensr-amd.asi", pe64)
+                zf.writestr("opensr-amd/shaders/ae.spv", b"SPV")
+            osr_bytes = osr_buf.getvalue()
+            osr_sha = hashlib.sha256(osr_bytes).hexdigest()
+            self.assertTrue(mgr._stage_opensr_archive(osr_bytes, "0.1.2plus2", osr_sha, "2026-12-17"))
+            osr_override = mgr.active_opensr_override()
+            self.assertEqual(osr_override["version"], "0.1.2plus2")
+            self.assertEqual((osr_override["assetsDir"] / "shaders/ae.spv").read_bytes(), b"SPV")
+            mgr.reset("opensr")
+            self.assertIsNone(mgr.active_opensr_override())
+
+            osr_flat_buf = _io.BytesIO()
+            with zipfile.ZipFile(osr_flat_buf, "w") as zf:
+                zf.writestr("opensr-amd.asi", pe64)
+                zf.writestr("opensr-amd/shaders/ae.spv", b"SPV")
+            osr_flat = osr_flat_buf.getvalue()
+            with patch.dict(mgr.pkg.meta, {"opensrVersion": ""}):
+                self.assertTrue(mgr._stage_opensr_archive(
+                    osr_flat, "0.1.2plus2", hashlib.sha256(osr_flat).hexdigest(), "2026-12-17"
+                ))
+                osr_override = mgr.active_opensr_override()
+                self.assertEqual(osr_override["asiPath"], osr_override["path"] / "opensr-amd.asi")
 
             # 2) DLSSNR tar.gz hot-update overlays bundled optiscaler/release & CJK lang, activates, checks layoutSchema & resets
             self.assertGreaterEqual(updates.MAX_DLSSNR_ARCHIVE_BYTES, 512 * 1024 * 1024)
@@ -1252,6 +1620,29 @@ class TestUpdates(unittest.TestCase):
             self.assertIsNotNone(ov_v231)
             self.assertEqual(ov_v231["version"], "0.1.1m1")
 
+            mgr_direct = updates.UpdateManager(d / "cache-direct", pkg_v231)
+            source = "https://github.com/TheAutomatic/DLSSNR-AMD"
+            mgr_direct.set_sources("", {"dlssnr": source})
+            slim_url = shared_manifest["dlssnr"]["linux64Url"]
+            full_url = source + "/releases/download/v0.1.1m1/DLSSNR-AMD-0.1.1m1.tar.gz"
+            mgr_direct._state["manifest"] = {"dlssnr": dict(
+                shared_manifest["dlssnr"], source=source, linux64Sha256="",
+                linux64FallbackUrl=full_url, linux64FallbackSha256=linux_v011_sha,
+            )}
+            transfer = updates.UpdateTransfer()
+            activation_error = OSError("Activation failed.")
+            with patch.object(mgr_direct, "_download_with_fallback", return_value=linux_v011_bytes) as download, \
+                 patch.object(updates.os, "replace", side_effect=activation_error):
+                with self.assertRaises(OSError) as raised:
+                    mgr_direct._apply_one("dlssnr", "", None, transfer=transfer)
+            self.assertIs(raised.exception, activation_error)
+            self.assertEqual([call.args[0] for call in download.call_args_list], [slim_url])
+            self.assertFalse(transfer.cancellable)
+
+            with patch.object(mgr_direct, "_download_with_fallback", side_effect=[b"invalid tar", linux_v011_bytes]) as download:
+                self.assertTrue(mgr_direct._apply_one("dlssnr", "", None, transfer=updates.UpdateTransfer()))
+            self.assertEqual([call.args[0] for call in download.call_args_list], [slim_url, full_url])
+
             pkg_v230 = Package(pkg_root)
             pkg_v230.meta["version"] = "2.3.0-alpha1"
             mgr_v230 = updates.UpdateManager(d / "cache-v230", pkg_v230)
@@ -1315,6 +1706,15 @@ class TestUpdates(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 mgr.apply_launcher_tarball(launcher_tarball(b"import missing_launcher_dependency\n"), "2.2.0")
             self.assertTrue((pkg_root / "launcher" / "__main__.py").is_file())
+
+            transfer = updates.UpdateTransfer()
+            original_version = (pkg_root / "VERSION").read_bytes()
+            with patch.object(updates.subprocess, "run", side_effect=lambda *a, **kw: transfer.cancel()):
+                with self.assertRaises(updates.DownloadCancelled):
+                    mgr.apply_launcher_tarball(launcher_tarball(b"# new\n"), "2.2.0", transfer=transfer)
+            self.assertEqual((pkg_root / "VERSION").read_bytes(), original_version)
+            self.assertFalse(list(pkg_root.glob(".launcher-stage-*")))
+            self.assertFalse(list(pkg_root.glob(".launcher-backup-*")))
 
             res = mgr.apply_launcher_tarball(launcher_tarball(b"# new\n"), "2.2.0")
             self.assertTrue(res["ok"])
@@ -1800,6 +2200,42 @@ class TestAddons(unittest.TestCase):
             self.assertEqual(library.ini_value(raw3, "Spoofing", "Vulkan"), "auto")
             self.assertEqual(library.ini_value(raw3, "Spoofing", "VulkanExtensionSpoofing"), "auto")
 
+            # Dangling RedOtter-managed TTFFontPath must be repaired when another CJK font is active,
+            # and reset to auto when no CJK font plugin is active (prevents OptiScaler ImGui assert).
+            ini.write_bytes(
+                b"[Menu]\nUseHQFont=true\nFontSize=16\n"
+                b"TTFFontPath=Z:\\nonexistent\\game\\OtterRR\\lang\\fonts\\NotoSansCJKsc-Regular.ttf\n"
+            )
+            addons.patch_optiscaler_ini(ini, want_nr=True, want_openrr=False, cjk_font_path=None)
+            raw_reset = ini.read_bytes().decode("utf-8")
+            self.assertEqual(library.ini_value(raw_reset, "Menu", "TTFFontPath"), "auto")
+
+            ini.write_bytes(
+                b"[Menu]\nUseHQFont=true\nFontSize=16\n"
+                b"TTFFontPath=Z:\\DeletedGame\\openrr-amd\\lang\\fonts\\NotoSansCJKsc-Regular.ttf\n"
+            )
+            new_font = r"Z:\games\test\dlssnr-amd\lang\fonts\NotoSansCJKsc-Regular.ttf"
+            addons.patch_optiscaler_ini(ini, want_nr=True, want_openrr=False, cjk_font_path=new_font)
+            raw_repaired = ini.read_bytes().decode("utf-8")
+            self.assertEqual(library.ini_value(raw_repaired, "Menu", "TTFFontPath"), new_font)
+
+            # Non-Z: Wine drive path matching a RedOtter-managed folder name must be preserved
+            # (cannot verify Wine dosdevices mappings from Linux without risking user overrides).
+            wine_d_font = r"D:\Game\OptiScaler\fonts\custom.ttf"
+            ini.write_bytes(("[Menu]\nUseHQFont=true\nTTFFontPath=" + wine_d_font + "\n").encode("utf-8"))
+            addons.patch_optiscaler_ini(ini, want_nr=True, want_openrr=False, cjk_font_path=None)
+            self.assertEqual(library.ini_value(ini.read_text(encoding="utf-8"), "Menu", "TTFFontPath"), wine_d_font)
+            addons.patch_optiscaler_ini(ini, want_nr=True, want_openrr=False, cjk_font_path=new_font)
+            self.assertEqual(library.ini_value(ini.read_text(encoding="utf-8"), "Menu", "TTFFontPath"), wine_d_font)
+
+            # Existing real file via Z: path must be preserved even when cjk_font_path is None.
+            real_font = Path(td) / "custom-user.ttf"
+            real_font.write_bytes(b"TTF")
+            wine_real = "Z:" + str(real_font.resolve()).replace("/", "\\")
+            ini.write_text("[Menu]\nUseHQFont=true\nTTFFontPath=" + wine_real + "\n", encoding="utf-8")
+            addons.patch_optiscaler_ini(ini, want_nr=True, want_openrr=False, cjk_font_path=None)
+            self.assertEqual(library.ini_value(ini.read_text(encoding="utf-8"), "Menu", "TTFFontPath"), wine_real)
+
             # Chinese users get zh-CN in both plugin INIs; English users keep defaults.
             game = Path(td) / "game"
             (game / "dlssnr-amd").mkdir(parents=True)
@@ -1913,11 +2349,12 @@ class TestAddons(unittest.TestCase):
             self.assertEqual(library.ini_value(doom_ini_full, "Spoofing", "Vulkan"), "true")
             self.assertEqual(library.ini_value(doom_ini_full, "Spoofing", "VulkanExtensionSpoofing"), "true")
 
-    def test_has_native_dlssd_ignores_openrr_dir(self):
+    def test_has_native_dlssd_ignores_plugin_dirs(self):
         with tempfile.TemporaryDirectory() as td:
             game = Path(td) / "Game"
             make_pe(game / "openrr-amd" / "nvngx_dlssd.dll", 64)
             make_pe(game / "OtterRR" / "nvngx_dlssd.dll", 64)
+            make_pe(game / "opensr-amd" / "nvngx_dlssd.dll", 64)
             self.assertFalse(library.has_native_dlssd(game))
             make_pe(game / "Plugins" / "x86_64" / "nvngx_dlssd.dll", 64)
             self.assertTrue(library.has_native_dlssd(game))
@@ -2430,6 +2867,7 @@ class E2E(unittest.TestCase):
             self.assertEqual("optiscaler" in routes, bits == 64)
             self.assertEqual("rtx-remix-mc" in routes, bits == 64)
             self.assertEqual(meta.has_openrr, bits == 64)
+            self.assertEqual(meta.has_opensr, bits == 64)
             self.assertEqual(meta.has_camera_filters, bits == 64)
             self.assertEqual(meta.has_optipatcher, bits == 64)
             self.assertEqual(meta.has_rtx_remix_mc, bits == 64)
@@ -2532,6 +2970,43 @@ class E2E(unittest.TestCase):
                 self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
                 self.assertEqual(snapshot(own), orig[own], "CameraFilters-only uninstall did not restore game folder")
                 print("[e2e]   optiscaler (CameraFilters-only) install -> remove OK", flush=True)
+
+                request = {"id": gid, "route": "optiscaler", "nr": False, "opensr": True}
+                status, r = c.call("/api/install", request)
+                self.assertEqual(status, 200, r)
+                job = c.wait_job(r["job"]["id"])
+                self.assertEqual(job["state"], "done", job["result"])
+                g = c.call("/api/game?refresh=1&id=" + urllib.request.quote(gid))[1]["game"]
+                self.assertTrue(g["status"]["opensr"])
+                self.assertFalse(g["status"]["nr"])
+                self.assertTrue((own / "OptiScaler/plugins/opensr-amd.asi").is_file())
+                self.assertTrue(any((own / "opensr-amd/shaders-gfx11").glob("*.spv")))
+                ini = (own / "OptiScaler.ini").read_text(encoding="utf-8", errors="replace")
+                self.assertEqual(library.ini_value(ini, "Plugins", "LoadAsiPlugins"), "true")
+                self.assertEqual(library.ini_value(ini, "Upscalers", "Dx12Upscaler"), "OpenSR")
+                dlss = make_pe(own / "opensr-amd/nvngx_dlss.dll", 64)
+                original_dll = dlss.read_bytes()
+                status, r = c.call("/api/install", request)
+                self.assertEqual(status, 200, r)
+                job = c.wait_job(r["job"]["id"])
+                self.assertEqual(job["state"], "done", job["result"])
+                self.assertEqual(dlss.read_bytes(), original_dll)
+                shared_dlss = make_pe(home / "nvngx_dlss.dll", 64)
+                link_target = Path(os.path.relpath(shared_dlss, dlss.parent))
+                dlss.unlink()
+                dlss.symlink_to(link_target)
+                status, r = c.call("/api/install", request)
+                self.assertEqual(status, 200, r)
+                job = c.wait_job(r["job"]["id"])
+                self.assertEqual(job["state"], "done", job["result"])
+                self.assertEqual(dlss.readlink(), link_target)
+                self.assertEqual(dlss.read_bytes(), original_dll)
+                self.check_manifest(own)
+                p = subprocess.run(["bash", str(pkg / "uninstall.sh"), str(own)], stdin=subprocess.DEVNULL,
+                                   capture_output=True, text=True)
+                self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                self.assertEqual(snapshot(own), orig[own], "OpenSR-only uninstall did not restore game folder")
+                print("[e2e]   optiscaler (OpenSR-only) install -> reinstall -> remove OK", flush=True)
 
                 # --- 1c. x86_64: RTX Remix Minecraft (experimental) install & lossless uninstall
                 mc_sdk = home / "Games" / "Minecraft" / ".minecraft" / "remix-sdk"

@@ -34,6 +34,11 @@ const STR = {
     sec_output: 'Installer output',
     p_nr: 'Mochizuki NR {ver} (Neural Rendering)', p_nr_d: 'DLSS 5 Neural Rendering plugin (dlssnr-amd.asi). Requires nvngx_dlssnr.dll on first install.',
     p_openrr: 'OtterRR {ver} (Ray Reconstruction)',
+    p_opensr: 'OpenSR {ver} (DLSS Super Resolution)',
+    p_opensr_d: 'Experimental super resolution for D3D12 games under Proton. Requires a compatible AMD Vulkan driver and a user-supplied nvngx_dlss.dll if the game does not provide one.',
+    opensr_tag: 'Experimental',
+    opensr_cf_title: 'Install OpenSR (Experimental)?',
+    opensr_cf_text: 'OpenSR is currently an experimental super-resolution plugin (D3D12 only). If you encounter visual artifacts or poor performance, try FSR 4.1.2 or another mature upscaler in OptiScaler. Continue installing OpenSR?',
     p_openrr_d: 'DLSS Ray Reconstruction on AMD RX 9000 (RDNA4) & experimental RX 7000 (RDNA3), Mesa RADV ≥ 26.3.',
     p_cf: 'CameraFilters {ver} (Post-Processing Filters)',
     p_cf_d: 'Post-processing filter plugin · Grading / Sharpen / HDR (in-game: Insert → PLUGINS).',
@@ -48,17 +53,24 @@ const STR = {
     dlssd_ph: '/path/to/nvngx_dlssd.dll or .zip', other_dlssd: 'Use another DLL',
     o_model: 'Starting network',
     o_model_d: 'All four networks are installed and switchable in game (Ctrl+F11). This sets the one the game starts with.',
-    m_CC_SMALL_FP8: 'CC_SMALL_FP8 — default (310.9.16)', m_CC_SMALL_FP8_OPTIMIZED: 'CC_SMALL_FP8_OPTIMIZED — faster (RX 7000 / 9000)',
-    m_CC_SILVER_AARDWOLD: 'CC_SILVER_AARDWOLD — 310.8.0 network', m_CC_SILVER_AARDWOLD_OPTIMIZED: 'CC_SILVER_AARDWOLD_OPTIMIZED — faster (RX 7000 / 9000)',
+    m_CC_SMALL_FP8: 'Small Standard — CC_SMALL_FP8', m_CC_SMALL_FP8_OPTIMIZED: 'Small Optimized — CC_SMALL_FP8_OPTIMIZED (Recommended)',
+    m_CC_SILVER_AARDWOLD: 'Silver Standard — CC_SILVER_AARDWOLD', m_CC_SILVER_AARDWOLD_OPTIMIZED: 'Silver Optimized — CC_SILVER_AARDWOLD_OPTIMIZED (Recommended)',
     sec_presets: 'Built-in presets (dlssnr-amd.ini)',
     preset_row_t: 'Built-in Preset Library (Al菲比)',
-    preset_row_d: 'Browse {n} curated presets by game category (Optimized Ultra Performance; auto-fallback on RX 7000).',
+    preset_row_d: 'Browse {n} curated presets by game category (unified Optimized Ultra Performance tier; auto-fallback on RX 7000).',
     preset_need_ini: 'Install Mochizuki NR first to generate dlssnr-amd.ini before applying; you can still browse or export INI.',
     preset_lib_btn: 'Preset Library ({n})…',
     preset_lib_btn_m: 'Preset Library ({n} · {cat})…',
     preset_apply: 'Apply to game', preset_export: 'Export INI…',
     preset_dlg_t: 'Built-in Preset Library',
-    preset_lib_sub: '{n} curated presets by Al菲比 (Optimized Ultra Performance, automatic RX 7000 fallback). Switch categories freely at any time.',
+    preset_universal: 'Universal Parameters',
+    preset_universal_notice: 'Community-contributed presets are for quick-start reference only. Visual results vary across games and do not represent final image quality.',
+    preset_tier: 'Performance tier',
+    preset_choose_tier: 'Choose a performance tier',
+    preset_choose_tier_first: 'Choose a performance tier first',
+    preset_effect: 'Visual Effect',
+    preset_choose_effect: 'Choose a visual effect',
+    preset_lib_sub: '{n} curated preset entries by Al菲比. Switch categories freely at any time.',
     preset_author: 'Preset author: {author}',
     preset_missing_t: 'Missing model files',
     preset_missing_d: '{files} not found in dlssnr-amd/ (applying does not replace the network; install or extract the model first).',
@@ -87,7 +99,7 @@ const STR = {
     out_idle: 'Nothing yet. The installer’s output appears here.', clear: 'Clear',
     j_install: 'Installing', j_remove: 'Uninstalling', j_logs: 'Packing logs', j_done: 'Finished', j_failed: 'Failed',
     sum_install: 'Will install <b>{route}</b> into this folder', sum_re: 'Installed: <b>{route}</b> — reinstall replaces it',
-    sum_need_model: 'Choose the model file first', sum_need_plugin: 'Enable Mochizuki NR, OtterRR, or CameraFilters first', sum_busy: 'Working…',
+    sum_need_model: 'Choose the model file first', sum_need_plugin: 'Enable Mochizuki NR, OtterRR, OpenSR, or CameraFilters first', sum_busy: 'Working…',
     w_bits: '{exe} is {b}-bit, but this is the {pb}-bit package. Its DLLs will not load — use the RedOtter Linux {other} package.',
     w_bits_t: 'Bitness mismatch', w_foreign_t: 'Another mod', w_foreign: '{file} is in the game folder but was not installed by RedOtter. Installing replaces it.',
     w_noexe_t: 'No game exe', w_noexe: 'No Windows .exe was found here. Use “Change…” to pick the folder that holds the game’s exe (for Unreal games: <project>/Binaries/Win64).',
@@ -113,7 +125,8 @@ const STR = {
     notice: 'This tool is free. If you paid for it, request a refund and report the seller.',
     stopped: 'The launcher has stopped', stopped_d: 'You can close this window.', lost: 'Connection to the launcher lost — retrying…',
     e_model_required: 'Choose nvngx_dlssnr.dll (or its zip) first — the package has no model yet.',
-    e_plugin_required: 'Enable at least one plugin (Mochizuki NR, OtterRR, or CameraFilters).',
+    e_plugin_required: 'Enable at least one plugin (Mochizuki NR, OtterRR, OpenSR, or CameraFilters).',
+    e_opensr_unavailable: 'OpenSR is only available on the x86_64 OptiScaler route (D3D12 under Proton).',
     e_openrr_unavailable: 'OtterRR is only available on the x86_64 OptiScaler route.',
     e_camerafilters_unavailable: 'CameraFilters is only available on the x86_64 OptiScaler route.',
     e_optipatcher_unavailable: 'OptiPatcher is only available on the x86_64 OptiScaler route.',
@@ -137,6 +150,7 @@ const STR = {
     upd_dnr_title: 'mochizuki',
     upd_orr_title: 'OtterRR',
     upd_cf_title: 'CameraFilters',
+    upd_opensr_title: 'OpenSR',
     upd_rtx_mc_title: 'RTX Remix Minecraft',
     upd_comp_bundled: 'Bundled {ver}', upd_comp_override: 'Hot-updated {ver}',
     upd_comp_avail: '{cur} → {remote}',
@@ -147,9 +161,9 @@ const STR = {
     upd_pr_title: 'Preset Library (Al菲比)',
     upd_pr_meta: '{n} presets · rev {rev}', upd_pr_override: 'Hot-updated · {n} presets · rev {rev}',
     upd_pr_avail: 'Update · rev {rev}',
-    upd_btn: 'Update', upd_btn_idle: 'Check', upd_updating: 'Updating…', upd_reset: 'Reset',
+    upd_btn: 'Update', upd_btn_idle: 'Check', upd_updating: 'Updating…', upd_reset: 'Reset', upd_cancelled: 'Update download cancelled.',
     upd_inline_upd: 'Update', upd_inline_preset: 'New', upd_inline_tip: 'Update available · Open Settings',
-    upd_alerts_lbl: 'Update alerts', upd_alerts_all: 'All on', upd_alerts_part: '{n}/5 on', upd_alerts_off: 'Off',
+    upd_alerts_lbl: 'Update alerts', upd_alerts_all: 'All on', upd_alerts_part: '{n}/{total} on', upd_alerts_off: 'Off',
     upd_al_launcher: 'Launcher', upd_al_data: 'Presets & online data', upd_al_dlssnr: 'mochizuki', upd_al_openrr: 'OtterRR', upd_al_cf: 'CameraFilters',
     upd_alerts_hint: 'Launcher alerts appear in the top bar; component hints appear inline beside each item.',
     upd_net_lbl: 'Proxy & mirror (optional)',
@@ -168,7 +182,7 @@ const STR = {
     upd_src_dnr_lbl: 'mochizuki source (prefers slim, falls back to full)',
     upd_src_cf_lbl: 'CameraFilters source',
     upd_src_opt_def: 'Default (Manifest / RedOtter)',
-    upd_src_opt_cf_def: 'Default (Manifest)',
+    upd_src_opt_cf_def: 'Default (D-PhoebeFOX)',
     upd_src_opt_gitlab: 'Upstream GitLab (mochizuki0323)',
     upd_src_opt_up: 'Upstream D-PhoebeFOX',
     upd_src_opt_cust: 'Custom repo URL',
@@ -205,6 +219,11 @@ const STR = {
     sec_route: '安装路线', sec_plugins: 'ASI 插件选择（画质 & 滤镜 & 光线重建）', sec_options: '选项', sec_model: '模型', sec_launch: 'Steam 启动选项', sec_output: '安装程序输出',
     p_nr: 'Mochizuki NR {ver}（神经渲染）', p_nr_d: 'DLSS 5 神经渲染插件（dlssnr-amd.asi），首次安装需要 nvngx_dlssnr.dll。',
     p_openrr: 'OtterRR {ver}（光线重建）',
+    p_opensr: 'OpenSR {ver}（DLSS 超分辨率）',
+    p_opensr_d: '面向 Proton 下 D3D12 游戏的实验性超分辨率。需要兼容的 AMD Vulkan 驱动；如果游戏未自带合适的 nvngx_dlss.dll，请自行提供。',
+    opensr_tag: '实验性',
+    opensr_cf_title: '确认安装 OpenSR（实验性）？',
+    opensr_cf_text: 'OpenSR 当前为实验性超分辨率插件（仅限 D3D12）。如遇到画面伪影或性能不佳，建议在 OptiScaler 中切换至 FSR 4.1.2 等成熟超分方案。是否继续安装 OpenSR？',
     p_openrr_d: '适用于 RX 9000（RDNA4）及实验性 RX 7000（RDNA3），需 Mesa RADV ≥ 26.3（仅限光线重建游戏）。',
     p_cf: 'CameraFilters {ver}（相机滤镜）',
     p_cf_d: '画质滤镜插件 · 调色 / 锐化 / HDR 等（游戏内按 Insert → PLUGINS 开启）。',
@@ -218,17 +237,24 @@ const STR = {
     dlssd_need_d: '现在可选，但游戏内启用 OtterRR 需要它。选择 nvngx_dlssd.dll（310.9.1.0 或 310.9.16.0）或包含它的 zip 即可缓存到此包。',
     dlssd_ph: '/路径/nvngx_dlssd.dll 或 .zip', other_dlssd: '使用其他 DLL',
     o_model: '启动网络', o_model_d: '四个网络都会安装，游戏中可随时切换（Ctrl+F11）。此处仅设置游戏启动时使用的网络。',
-    m_CC_SMALL_FP8: 'CC_SMALL_FP8 —— 默认（310.9.16）', m_CC_SMALL_FP8_OPTIMIZED: 'CC_SMALL_FP8_OPTIMIZED —— 更快（RX 7000 / 9000）',
-    m_CC_SILVER_AARDWOLD: 'CC_SILVER_AARDWOLD —— 310.8.0 网络', m_CC_SILVER_AARDWOLD_OPTIMIZED: 'CC_SILVER_AARDWOLD_OPTIMIZED —— 更快（RX 7000 / 9000）',
+    m_CC_SMALL_FP8: 'Small 原版 — CC_SMALL_FP8', m_CC_SMALL_FP8_OPTIMIZED: 'Small 优化版 — CC_SMALL_FP8_OPTIMIZED（推荐）',
+    m_CC_SILVER_AARDWOLD: 'Silver 原版 — CC_SILVER_AARDWOLD', m_CC_SILVER_AARDWOLD_OPTIMIZED: 'Silver 优化版 — CC_SILVER_AARDWOLD_OPTIMIZED（推荐）',
     sec_presets: '内置画面预设（dlssnr-amd.ini）',
     preset_row_t: '内置预设库（Al菲比）',
-    preset_row_d: '按游戏分类浏览并一键应用 {n} 套精选预设（统一 Optimized 极致性能档，RX 7000 自动安全回退）。',
+    preset_row_d: '按游戏分类浏览并一键应用 {n} 套精选预设（统一优化版超级性能档，RX 7000 自动安全回退）。',
     preset_need_ini: '尚未生成 dlssnr-amd.ini，请先安装 Mochizuki NR 后再应用；现在也可打开浏览或导出 INI。',
     preset_lib_btn: '预设库 ({n})…',
     preset_lib_btn_m: '预设库 ({n} · 含{cat}特调)…',
     preset_apply: '应用到当前游戏', preset_export: '导出为 INI…',
     preset_dlg_t: '内置预设库',
-    preset_lib_sub: '收录 {n} 套 Al菲比 调校预设（统一 Optimized 极致性能档，RX 7000 自动安全回退）；可随时按顶部分类自由切换。',
+    preset_universal: '通用参数',
+    preset_universal_notice: '预设参数为热心社区作者提供，仅作快速上手参考，因各游戏画面差异较大，不代表画质水准',
+    preset_tier: '性能档位',
+    preset_choose_tier: '请选择性能档位',
+    preset_choose_tier_first: '请先选择性能档位',
+    preset_effect: '画面效果',
+    preset_choose_effect: '请选择画面效果',
+    preset_lib_sub: '收录 {n} 个 Al菲比 调校预设条目；可随时按顶部分类自由切换。',
     preset_author: '预设作者：{author}',
     preset_missing_t: '缺少模型文件',
     preset_missing_d: '游戏 dlssnr-amd/ 中未找到 {files}（应用预设不会自动替换网络；请先安装或提取对应模型）。',
@@ -255,7 +281,7 @@ const STR = {
     out_idle: '暂无输出。安装程序的输出会显示在这里。', clear: '清空',
     j_install: '正在安装', j_remove: '正在卸载', j_logs: '正在打包日志', j_done: '已完成', j_failed: '失败',
     sum_install: '将把 <b>{route}</b> 安装到此文件夹', sum_re: '已安装：<b>{route}</b> —— 重新安装将替换它',
-    sum_need_model: '请先选择模型文件', sum_need_plugin: '请至少启用 Mochizuki NR、OtterRR 或 CameraFilters', sum_busy: '处理中…',
+    sum_need_model: '请先选择模型文件', sum_need_plugin: '请至少启用 Mochizuki NR、OtterRR、OpenSR 或 CameraFilters', sum_busy: '处理中…',
     w_bits: '{exe} 是 {b} 位程序，而这是 {pb} 位包，其 DLL 无法加载 —— 请使用 RedOtter Linux {other} 包。',
     w_bits_t: '位数不匹配', w_foreign_t: '其他模组', w_foreign: '游戏文件夹中有 {file}，但并非 RedOtter 安装。安装会替换它。',
     w_noexe_t: '未找到游戏 exe', w_noexe: '此处没有找到 Windows .exe。请用“更改…”选择游戏 exe 所在的文件夹（虚幻引擎游戏：<项目>/Binaries/Win64）。',
@@ -281,7 +307,8 @@ const STR = {
     notice: '本工具完全免费，如果你是付费购买的，请立即退款并举报',
     stopped: '启动器已停止', stopped_d: '现在可以关闭此窗口。', lost: '与启动器的连接已断开，正在重试…',
     e_model_required: '请先选择 nvngx_dlssnr.dll（或其 zip）—— 安装包中还没有模型。',
-    e_plugin_required: '请至少启用 Mochizuki NR、OtterRR 或 CameraFilters 其中一个插件。',
+    e_plugin_required: '请至少启用 Mochizuki NR、OtterRR、OpenSR 或 CameraFilters 其中一个插件。',
+    e_opensr_unavailable: 'OpenSR 仅在 x86_64 安装包的 OptiScaler 路线（Proton 下的 D3D12 游戏）中提供。',
     e_openrr_unavailable: 'OtterRR 仅在 x86_64 包的 OptiScaler 路线中提供。',
     e_camerafilters_unavailable: 'CameraFilters 仅在 x86_64 包的 OptiScaler 路线中提供。',
     e_optipatcher_unavailable: 'OptiPatcher 仅在 x86_64 包的 OptiScaler 路线中提供。',
@@ -305,6 +332,7 @@ const STR = {
     upd_dnr_title: 'mochizuki',
     upd_orr_title: 'OtterRR',
     upd_cf_title: 'CameraFilters',
+    upd_opensr_title: 'OpenSR',
     upd_rtx_mc_title: 'RTX Remix Minecraft',
     upd_comp_bundled: '内置 {ver}', upd_comp_override: '已热更新 {ver}',
     upd_comp_avail: '{cur} → {remote}',
@@ -315,9 +343,9 @@ const STR = {
     upd_pr_title: '内置预设库 (Al菲比)',
     upd_pr_meta: '{n} 套预设 · rev {rev}', upd_pr_override: '已热更新 · {n} 套预设 · rev {rev}',
     upd_pr_avail: '新预设 · rev {rev}',
-    upd_btn: '更新', upd_btn_idle: '检查', upd_updating: '更新中…', upd_reset: '还原',
+    upd_btn: '更新', upd_btn_idle: '检查', upd_updating: '更新中…', upd_reset: '还原', upd_cancelled: '已取消更新下载。',
     upd_inline_upd: '可更新', upd_inline_preset: '新预设', upd_inline_tip: '有可用更新 · 点击打开设置',
-    upd_alerts_lbl: '更新提醒项目', upd_alerts_all: '全部开启', upd_alerts_part: '已选 {n}/5', upd_alerts_off: '已关闭',
+    upd_alerts_lbl: '更新提醒项目', upd_alerts_all: '全部开启', upd_alerts_part: '已选 {n}/{total}', upd_alerts_off: '已关闭',
     upd_al_launcher: '启动器本体', upd_al_data: '预设库与热更资料', upd_al_dlssnr: 'mochizuki', upd_al_openrr: 'OtterRR', upd_al_cf: 'CameraFilters',
     upd_alerts_hint: '启动器更新提示在顶部栏，组件与预设仅在主界面对应项旁轻提示。',
     upd_net_lbl: '网络代理与加速（可选）',
@@ -336,7 +364,7 @@ const STR = {
     upd_src_dnr_lbl: 'mochizuki 更新源（优先精简包，兜底完整包）',
     upd_src_cf_lbl: 'CameraFilters 更新源',
     upd_src_opt_def: '默认（随清单 / RedOtter）',
-    upd_src_opt_cf_def: '默认（随清单）',
+    upd_src_opt_cf_def: '默认（D-PhoebeFOX）',
     upd_src_opt_gitlab: '上游 GitLab (mochizuki0323)',
     upd_src_opt_up: '上游 D-PhoebeFOX',
     upd_src_opt_cust: '自定义仓库 URL',
@@ -408,7 +436,7 @@ const S = {
   info: null, games: [], loaded: false, scanning: false, selId: null, search: '',
   lang: 'en', themePref: 'system', forms: {}, job: null, jobLines: [], handled: new Set(), firstJobEvent: true,
   flash: {}, dialog: null, stopped: false, connected: true, status: null,
-  updates: null, updChecking: false, updBusy: '', alertsOpen: false, netOpen: false, mirrorDraft: '',
+  updates: null, updChecking: false, updBusy: '', updTransfer: null, alertsOpen: false, netOpen: false, mirrorDraft: '',
   proxyModeDraft: 'system', proxyHostDraft: '', proxyPortDraft: '',
   sourcesOpen: false, manifestDraft: '', dnrSrcModeDraft: '', dnrSrcCustomDraft: '', cfSrcModeDraft: '', cfSrcCustomDraft: '',
 };
@@ -500,17 +528,21 @@ function formFor(g) {
       c.cameraFilters !== undefined ? !!c.cameraFilters :
       st.installed ? !!st.cameraFilters : false
     );
+    const defOpenSr = !!(p.opensr && p.opensr.available) && !isRtxMc && (
+      c.opensr !== undefined ? !!c.opensr : !!(st.installed && st.opensr)
+    );
     const defNr = c.nr !== undefined
       ? !!c.nr
       : (st.installed && (st.route === 'optiscaler' || st.route === 'rtx-remix-mc') ? !!st.nr : !isRtxMc);
     const presets = presetsList();
     S.forms[g.id] = {
       route,
-      model: c.model || st.model || 'CC_SMALL_FP8',
+      model: c.model || st.model || 'CC_SMALL_FP8_OPTIMIZED',
       style: c.style || st.style || 'renodx',
       lumenite: !!c.lumenite,
       nr: defNr,
       openrr: defOpenRr,
+      opensr: defOpenSr,
       cameraFilters: defCameraFilters,
       openrrSpoof: c.openrrSpoof || st.openrrSpoof || 'auto',
       optipatcher: !!(p.optipatcher && (c.optipatcher !== undefined ? c.optipatcher : st.optipatcher)),
@@ -518,7 +550,7 @@ function formFor(g) {
       dll: '', showDll: false,
       dlssd: '', showDlssd: false,
     };
-    if (!MODELS.includes(S.forms[g.id].model)) S.forms[g.id].model = 'CC_SMALL_FP8';
+    if (!MODELS.includes(S.forms[g.id].model)) S.forms[g.id].model = 'CC_SMALL_FP8_OPTIMIZED';
   }
   return S.forms[g.id];
 }
@@ -545,6 +577,7 @@ function notifyPrefs() {
     data: n.data !== false,
     dlssnr: n.dlssnr !== false,
     openrr: n.openrr !== false,
+    opensr: n.opensr !== false,
     cameraFilters: n.cameraFilters !== false,
   };
 }
@@ -553,7 +586,7 @@ function updInlineBtn(itemKey, label) {
   const it = items[itemKey];
   if (!it || !it.updateAvailable) return '';
   const n = notifyPrefs();
-  const prefKey = itemKey === 'dlssnr' ? 'dlssnr' : itemKey === 'openrr' ? 'openrr' : itemKey === 'cameraFilters' ? 'cameraFilters' : 'data';
+  const prefKey = ['dlssnr', 'openrr', 'opensr', 'cameraFilters'].includes(itemKey) ? itemKey : 'data';
   if (!n[prefKey]) return '';
   return `<button class="upd-inline" data-act="open-updates" title="${esc(t('upd_inline_tip'))}"><span class="upd-dot" aria-hidden="true"></span><span>${esc(label)}</span></button>`;
 }
@@ -676,6 +709,7 @@ function renderDetail() {
     if (g.status.nr) installedPlugins.push('NR');
     if (g.status.openrr) installedPlugins.push('OtterRR');
     if (g.status.cameraFilters) installedPlugins.push('CameraFilters');
+    if (g.status.opensr) installedPlugins.push('OpenSR');
     if (g.status.optipatcher) installedPlugins.push('OptiPatcher');
   }
   const stateLine = st.route
@@ -725,10 +759,12 @@ function renderDetail() {
   }
 
   const opti = f.route === 'optiscaler' || f.route === 'rtx-remix-mc';
-  const hasAnyOptiAddon = hasOpenRr || (f.route === 'optiscaler' && hasCameraFilters);
+  const hasOpenSr = f.route === 'optiscaler' && !!(p.opensr && p.opensr.available);
+  const hasAnyOptiAddon = hasOpenRr || hasOpenSr || (f.route === 'optiscaler' && hasCameraFilters);
   const wantNr = f.route === 'rtx-remix-mc' ? !!f.nr : (!opti || !hasAnyOptiAddon || f.nr);
   const wantOpenRr = opti && hasOpenRr && f.openrr;
   const wantCameraFilters = f.route === 'optiscaler' && hasCameraFilters && f.cameraFilters;
+  const wantOpenSr = hasOpenSr && f.opensr;
   const wantOptiPatcher = opti && hasOptiPatcher && f.optipatcher;
 
   // ASI plugins section (OptiScaler / RTX Remix MC route on x86_64 when OpenRR or CameraFilters is bundled)
@@ -767,6 +803,10 @@ function renderDetail() {
         <div class="row">${icon('layers')}<div><div class="t t-flex"><span>${esc(t('p_openrr', { ver: orrVer }))}</span>${orrPill}${dlssdBadge}</div><div class="d">${esc(t('p_openrr_d'))}</div></div>
           <div class="ctl"><button class="switch" role="switch" aria-checked="${f.openrr}" data-act="toggle-openrr"><span class="lbl">${esc(f.openrr ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>
         ${dlssdRow}` : '';
+    const osr = updItems.opensr || {};
+    const opensrRow = hasOpenSr ? `
+        <div class="row">${icon('layers')}<div><div class="t t-flex"><span>${esc(t('p_opensr', { ver: osr.activeVersion || p.opensr.version }))}</span>${updInlineBtn('opensr', osr.remoteVersion || '')}</div><div class="d">${esc(t('p_opensr_d'))}</div></div>
+          <div class="ctl"><button class="switch" role="switch" aria-checked="${f.opensr}" data-act="toggle-opensr"><span class="lbl">${esc(f.opensr ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button><span class="experimental-badge">${esc(t('opensr_tag'))}</span></div></div>` : '';
     const cameraFiltersRow = (f.route === 'optiscaler' && hasCameraFilters) ? `
         <div class="row">${icon('wand')}<div><div class="t t-flex"><span>${esc(t('p_cf', { ver: cfVer }))}</span>${cfPill}</div><div class="d">${esc(t('p_cf_d'))}</div></div>
           <div class="ctl"><button class="switch" role="switch" aria-checked="${f.cameraFilters}" data-act="toggle-cf"><span class="lbl">${esc(f.cameraFilters ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>` : '';
@@ -778,6 +818,7 @@ function renderDetail() {
         <div class="row">${icon('chip')}<div><div class="t t-flex"><span>${esc(t('p_nr', { ver: dnrVer }))}</span>${dnrPill}</div><div class="d">${esc(t('p_nr_d'))}</div></div>
           <div class="ctl"><button class="switch" role="switch" aria-checked="${f.nr}" data-act="toggle-nr"><span class="lbl">${esc(f.nr ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>
         ${openRrRows}
+        ${opensrRow}
         ${cameraFiltersRow}
         ${patcherRow}
       </div></section>`;
@@ -795,7 +836,7 @@ function renderDetail() {
     </div>`;
 
   // built-in presets (dlssnr-amd.ini) — Option A: clean Preset Library button opening categorized modal
-  const presets = presetsList();
+  const presets = presetCards();
   let presetsSec = '';
   if (presets.length && (wantNr || g.hasDlssnrIni)) {
     const isZh = S.lang === 'zh';
@@ -856,7 +897,7 @@ function renderDetail() {
       <pre class="console" id="console">${lines.length ? lines.map(lineHtml).join('') : `<span class="empty">${esc(t('out_idle'))}</span>`}</pre></div></section>`;
 
   // action bar
-  const noPlugin = f.route === 'optiscaler' && !wantNr && !wantOpenRr && !wantCameraFilters;
+  const noPlugin = f.route === 'optiscaler' && !wantNr && !wantOpenRr && !wantOpenSr && !wantCameraFilters;
   const missingNrDll = wantNr && needDll && !f.dll.trim();
   const canInstall = p.ok && !g.missing && !running && (routes[f.route] && routes[f.route].available) && !noPlugin && !missingNrDll;
   let summary;
@@ -899,7 +940,7 @@ function renderDetail() {
 }
 
 function lineHtml(l) {
-  const cls = l.s === 'err' ? 'err' : l.s === 'sys' ? 'sys' : /^(Installed the|Steam launch options|Uninstalled from|Logs packed|OtterRR |OpenRR |CameraFilters |OptiPatcher)/.test(l.t) ? 'hl' : '';
+  const cls = l.s === 'err' ? 'err' : l.s === 'sys' ? 'sys' : /^(Installed the|Steam launch options|Uninstalled from|Logs packed|OtterRR |OpenRR |OpenSR |CameraFilters |OptiPatcher)/.test(l.t) ? 'hl' : '';
   return `<span class="${cls}">${esc(l.t)}</span>\n`;
 }
 function scrollConsole() { const c = $('#console'); if (c) c.scrollTop = c.scrollHeight; }
@@ -956,38 +997,90 @@ function renderDialog() {
   if (fresh) setTimeout(() => { if (root._dlg === d) box.focus({ preventScroll: true }); }, 0);
 }
 
+const UNIVERSAL_PRESET_CARD = 'universal-parameters';
+
+function presetCards() {
+  const list = presetsList();
+  const firstTier = list.find((p) => p.tierZh);
+  const rest = list.filter((p) => !p.tierZh);
+  if (!firstTier) return rest;
+  return [{ ...firstTier, id: UNIVERSAL_PRESET_CARD, titleZh: STR.zh.preset_universal, titleEn: STR.en.preset_universal }, ...rest];
+}
+
+function dialogPreset(d) {
+  return presetsList().find((p) => d.presetId === UNIVERSAL_PRESET_CARD
+    ? p.tierZh === d.tier && p.id === d.effectId
+    : p.id === d.presetId);
+}
+
 function presetLibraryHtml(d) {
-  const presets = presetsList();
+  const presets = presetCards();
   const cats = presetCategories();
   const g = d.game;
   const isZh = S.lang === 'zh';
   const matched = (g && g.presetCategory) || '';
   const activeCat = d.cat || 'all';
   const filtered = activeCat === 'all' ? presets : presets.filter((p) => p.category === activeCat);
-  let pr = filtered.find((p) => p.id === d.presetId) || filtered[0] || presets[0];
-  if (pr) d.presetId = pr.id;
-  const title = pr ? (isZh ? pr.titleZh : pr.titleEn) : '';
+  const card = filtered.find((p) => p.id === d.presetId) || filtered[0] || presets[0];
+  if (card) d.presetId = card.id;
+  const universal = d.presetId === UNIVERSAL_PRESET_CARD;
+  const pr = dialogPreset(d);
+  const title = universal ? t('preset_universal') : pr ? (isZh ? pr.titleZh : pr.titleEn) : '';
   const summary = pr ? (isZh ? pr.summaryZh : pr.summaryEn) : '';
-  const notice = pr ? (isZh ? pr.gameNoticeZh : pr.gameNoticeEn) : '';
+  const noticeParts = [];
+  if (universal) noticeParts.push(t('preset_universal_notice'));
+  const prNotice = pr ? (isZh ? pr.gameNoticeZh : pr.gameNoticeEn) : '';
+  if (prNotice && !noticeParts.includes(prNotice)) noticeParts.push(prNotice);
+  const notice = noticeParts.join(' ');
   const tips = pr ? (isZh ? pr.tipsZh : pr.tipsEn) : '';
   const haveModels = new Set((g && g.dlssnrModels) || []);
   const missing = pr ? (pr.requiredModels || []).filter((m) => !haveModels.has(m)) : [];
   const canApply = !!(g && g.hasDlssnrIni && !g.missing && !busy() && pr);
+  const sparkleSvg = '<svg class="plib-sparkle" viewBox="0 0 12 12" aria-hidden="true"><path class="sp-main" d="M 6 0.5 L 7.2 4.4 L 11.2 5.6 L 7.2 6.8 L 6 10.8 L 4.8 6.8 L 0.8 5.6 L 4.8 4.4 Z"/><path class="sp-mini" d="M 9.6 0.6 L 10.1 2.0 L 11.5 2.5 L 10.1 3.0 L 9.6 4.4 L 9.1 3.0 L 7.7 2.5 L 9.1 2.0 Z"/></svg>';
   const catPills = cats.map((c) => {
     const cnt = c.id === 'all' ? presets.length : presets.filter((p) => p.category === c.id).length;
     const star = matched && c.id === matched ? ' ★' : '';
-    return `<button class="plib-cat${c.id === activeCat ? ' on' : ''}" data-act="plib-cat" data-cat="${esc(c.id)}">${esc((isZh ? c.labelZh : c.labelEn) + ' (' + cnt + ')' + star)}</button>`;
+    const iconHtml = c.id === 'universal' ? sparkleSvg : '';
+    return `<button class="plib-cat${c.id === activeCat ? ' on' : ''}" data-act="plib-cat" data-cat="${esc(c.id)}">${iconHtml}${esc((isZh ? c.labelZh : c.labelEn) + ' (' + cnt + ')' + star)}</button>`;
   }).join('');
   const listHtml = filtered.map((item) => {
-    const sel = pr && item.id === pr.id;
+    const sel = card && item.id === card.id;
     const itTitle = isZh ? item.titleZh : item.titleEn;
     const itModel = isZh ? item.modelTagZh : item.modelTagEn;
     const itScene = isZh ? item.badgeZh : item.badgeEn;
-    return `<button class="plib-item${sel ? ' sel' : ''}" data-act="plib-pick" data-id="${esc(item.id)}">
+    return `<button class="plib-item${sel ? ' sel' : ''}${item.id === UNIVERSAL_PRESET_CARD ? ' universal' : ''}" data-act="plib-pick" data-id="${esc(item.id)}">
       <div class="plib-item-t">${esc(itTitle)}</div>
       <div class="plib-tags">${itModel ? `<span class="plib-tag">${esc(itModel)}</span>` : ''}${itScene ? `<span class="plib-tag scene">${esc(itScene)}</span>` : ''}</div>
     </button>`;
   }).join('');
+  const variants = universal ? presetsList().filter((p) => p.tierZh) : [];
+  const tierHintZh = {
+    '原生': '原生（最高画质）',
+    '质量': '质量（高画质）',
+    '平衡': '平衡（画质与帧数均衡）',
+    '性能': '性能（更高帧数）',
+    '超级性能': '超级性能（最高帧数）',
+  };
+  const tierHintEn = {
+    '原生': 'Native (Highest quality)',
+    '质量': 'Quality (High quality)',
+    '平衡': 'Balanced (Quality & FPS balanced)',
+    '性能': 'Performance (Higher FPS)',
+    '超级性能': 'Ultra Performance (Highest FPS)',
+  };
+  const tiers = new Map(variants.map((p) => [p.tierZh, isZh ? (tierHintZh[p.tierZh] || p.tierZh) : (tierHintEn[p.tierZh] || p.tierEn)]));
+  const effects = variants.filter((p) => p.tierZh === d.tier);
+  const options = (items, selected) => items.map(([value, label]) =>
+    `<option value="${esc(value)}" ${value === selected ? 'selected' : ''}>${esc(label)}</option>`).join('');
+  const chooser = universal ? `<div class="plib-chooser">
+      <label for="plib-tier">${esc(t('preset_tier'))}</label>
+      <select id="plib-tier" class="select"><option value="">${esc(t('preset_choose_tier'))}</option>${options([...tiers], d.tier)}</select>
+      <label for="plib-effect">${esc(t('preset_effect'))}</label>
+      <select id="plib-effect" class="select" ${effects.length ? '' : 'disabled'}>
+        <option value="">${esc(t(d.tier ? 'preset_choose_effect' : 'preset_choose_tier_first'))}</option>
+        ${options(effects.map((p) => [p.id, isZh ? p.titleZh : p.titleEn]), d.effectId)}
+      </select>
+    </div>` : '';
   return `<div class="dialog-head"><h2>${esc(t('preset_dlg_t'))}</h2><button class="icon-btn sm" data-act="dlg-cancel" aria-label="${esc(t('close'))}">${icon('x')}</button></div>
     <div class="dialog-body">
       <div class="plib-sub">${esc(t('preset_lib_sub', { n: presets.length }))}</div>
@@ -997,7 +1090,8 @@ function presetLibraryHtml(d) {
         <div class="plib-detail">
           ${notice ? infobar('warn', '', esc(notice)) : ''}
           <div class="preset-title">${esc(title)}</div>
-          <div class="preset-meta">${esc(t('preset_author', { author: pr ? pr.author : '' }))} · ${esc(summary)}</div>
+          ${chooser}
+          ${pr ? `<div class="preset-meta">${esc(t('preset_author', { author: pr.author }))} · ${esc(summary)}</div>` : ''}
           ${missing.length ? infobar('warn', t('preset_missing_t'), esc(t('preset_missing_d', { files: missing.join(', ') }))) : ''}
           ${tips ? `<div class="preset-tips">${esc(tips)}</div>` : ''}
           ${g && !g.hasDlssnrIni ? infobar('info', '', esc(t('preset_need_ini'))) : ''}
@@ -1021,6 +1115,7 @@ function updatesCardHtml() {
   const items = u.items || {};
   const dnr = items.dlssnr || {};
   const orr = items.openrr || {};
+  const osr = items.opensr || {};
   const cf = items.cameraFilters || {};
   const rtx = items.rtxRemixMc || {};
   const op = items.optipatcher || {};
@@ -1054,8 +1149,12 @@ function updatesCardHtml() {
   const autoOn = set.autoCheckUpdates !== false;
   const preOn = typeof set.includePrerelease === 'boolean' ? set.includePrerelease : !!info.effectiveIncludePrerelease;
   const updDisabled = S.updChecking || !!S.updBusy || busy();
+  const transferButton = (target, action) => S.updTransfer && S.updBusy === target
+    ? `data-act="upd-cancel" ${S.updTransfer.cancellable && !S.updTransfer.cancelling ? '' : 'disabled'}`
+    : `data-act="${action}" ${updDisabled ? 'disabled' : ''}`;
+  const transferLabel = (target, label) => S.updTransfer && S.updBusy === target ? t('cancel') : label;
 
-  const availCount = [dnr, orr, cf, rtx, pr, op].filter((x) => x && x.updateAvailable).length;
+  const availCount = [dnr, orr, osr, cf, rtx, pr, op].filter((x) => x && x.updateAvailable).length;
 
   const srcTag = (s) => {
     if (!s) return '';
@@ -1090,14 +1189,14 @@ function updatesCardHtml() {
       metaHtml = esc(metaTipStr);
     }
     let ctl = '';
-    if (!comp.supported) {
+    if (!comp.supported && !(S.updTransfer && S.updBusy === key)) {
       ctl = `<span class="upd-quiet">${esc(only64 ? t('upd_op_only64') : '—')}</span>`;
     } else {
       const busyThis = S.updBusy === key || S.updBusy === 'all';
       const resetLink = comp.hasOverride ? `<button class="upd-link" data-act="upd-reset" data-target="${key}" ${updDisabled ? 'disabled' : ''}>${esc(t('upd_reset'))}</button>` : '';
       const btnCls = comp.updateAvailable ? 'btn sm' : 'btn sm upd-idle';
       const btnLbl = busyThis ? t('upd_updating') : (comp.updateAvailable ? t('upd_btn') : t('upd_btn_idle'));
-      ctl = `${resetLink}<button class="${btnCls}" data-act="upd-apply" data-target="${key}" ${updDisabled ? 'disabled' : ''}>${esc(btnLbl)}</button>`;
+      ctl = `${resetLink}<button class="${btnCls}" ${transferButton(key, 'upd-apply')} data-target="${key}">${esc(transferLabel(key, btnLbl))}</button>`;
     }
     return `<div class="upd-item"><div><div class="t">${esc(t(titleKey))}</div><div class="d" title="${esc(metaTipStr)}">${metaHtml}</div></div><div class="upd-item-ctl">${ctl}</div></div>`;
   };
@@ -1139,22 +1238,22 @@ function updatesCardHtml() {
   }
 
   let opCtl = '';
-  if (!op.supported) {
+  if (!op.supported && !(S.updTransfer && S.updBusy === 'optipatcher')) {
     opCtl = `<span class="upd-quiet">${esc(t('upd_op_only64'))}</span>`;
   } else {
     const busyOp = S.updBusy === 'optipatcher' || S.updBusy === 'all';
     const resetLink = op.hasOverride ? `<button class="upd-link" data-act="upd-reset" data-target="optipatcher" ${updDisabled ? 'disabled' : ''}>${esc(t('upd_reset'))}</button>` : '';
     const btnCls = op.updateAvailable ? 'btn sm' : 'btn sm upd-idle';
     const btnLbl = busyOp ? t('upd_updating') : (op.updateAvailable ? t('upd_btn') : t('upd_btn_idle'));
-    opCtl = `${resetLink}<button class="${btnCls}" data-act="upd-apply" data-target="optipatcher" ${updDisabled ? 'disabled' : ''}>${esc(btnLbl)}</button>`;
+    opCtl = `${resetLink}<button class="${btnCls}" ${transferButton('optipatcher', 'upd-apply')} data-target="optipatcher">${esc(transferLabel('optipatcher', btnLbl))}</button>`;
   }
 
   // Zone 1 solo primary CTA (Monochrome Ink; Check/Refresh lives cleanly in the section heading)
   const busySelf = S.updBusy === 'launcher';
-  const launcherCtl = lu.available && lu.latest
+  const launcherCtl = (busySelf || (lu.available && lu.latest))
     ? `<div class="upd-actions">
-        ${lu.canSelfUpdate
-          ? `<button class="btn sm upd-cta" data-act="upd-self-update" ${updDisabled ? 'disabled' : ''}>${esc(busySelf ? t('upd_updating') : t('upd_now'))}</button>`
+        ${busySelf || lu.canSelfUpdate
+          ? `<button class="btn sm upd-cta" ${transferButton('launcher', 'upd-self-update')}>${esc(transferLabel('launcher', busySelf ? t('upd_updating') : t('upd_now')))}</button>`
           : `<button class="btn sm upd-cta" data-act="upd-download" data-tag="${esc(lu.tag || '')}">${esc(t('upd_download'))}</button>`}
       </div>`
     : '';
@@ -1166,8 +1265,9 @@ function updatesCardHtml() {
 
   // Disclosure 1: Update alerts (neutral checkboxes)
   const np = notifyPrefs();
-  const nOn = ['launcher', 'data', 'dlssnr', 'openrr', 'cameraFilters'].filter((k) => np[k]).length;
-  const alertsBadge = nOn === 5 ? t('upd_alerts_all') : nOn === 0 ? t('upd_alerts_off') : t('upd_alerts_part', { n: nOn });
+  const alerts = Object.values(np);
+  const nOn = alerts.filter(Boolean).length;
+  const alertsBadge = nOn === alerts.length ? t('upd_alerts_all') : nOn === 0 ? t('upd_alerts_off') : t('upd_alerts_part', { n: nOn, total: alerts.length });
 
   // Disclosure 2: Proxy & mirror (optional)
   const savedMode = (set.proxyMode || 'system').toLowerCase();
@@ -1193,11 +1293,11 @@ function updatesCardHtml() {
   const savedManifestUrl = set.updateManifestUrl || '';
   const savedDnrSrc = savedCompSrc.dlssnr || '';
   const rawSavedCfSrc = savedCompSrc.cameraFilters || '';
-  const savedCfSrc = rawSavedCfSrc.toLowerCase() === 'theautomatic' ? 'https://github.com/TheAutomatic/CameraFilters' : rawSavedCfSrc;
+  const savedCfSrc = rawSavedCfSrc.toLowerCase() === 'theautomatic' ? 'https://github.com/TheAutomatic/CameraFilters' : (rawSavedCfSrc.toLowerCase() === 'upstream' ? '' : rawSavedCfSrc);
   const customSrcCount = (savedManifestUrl ? 1 : 0) + (savedDnrSrc ? 1 : 0) + (savedCfSrc ? 1 : 0);
   const srcBadge = customSrcCount > 0 ? t('upd_src_cust', { n: customSrcCount }) : t('upd_src_def');
   const dnrSavedMode = !savedDnrSrc ? '' : (savedDnrSrc.toLowerCase() === 'gitlab' ? 'gitlab' : 'custom');
-  const cfSavedMode = !savedCfSrc ? '' : (savedCfSrc.toLowerCase() === 'upstream' ? 'upstream' : 'custom');
+  const cfSavedMode = !savedCfSrc ? '' : 'custom';
   const mfDraft = S.sourcesOpen ? S.manifestDraft : savedManifestUrl;
   const dnrModeDraft = S.sourcesOpen ? S.dnrSrcModeDraft : dnrSavedMode;
   const dnrCustDraft = S.sourcesOpen ? S.dnrSrcCustomDraft : (dnrSavedMode === 'custom' ? savedDnrSrc : '');
@@ -1210,7 +1310,6 @@ function updatesCardHtml() {
   ];
   const cfSrcOpts = [
     ['', t('upd_src_opt_cf_def')],
-    ['upstream', t('upd_src_opt_up')],
     ['custom', t('upd_src_opt_cust')],
   ];
 
@@ -1239,12 +1338,15 @@ function updatesCardHtml() {
     <div class="row compact">${icon('layers')}<div class="t">${esc(t('upd_pre'))}</div>
       <div class="ctl"><button class="switch" role="switch" aria-checked="${preOn}" data-act="upd-toggle-pre"><span class="lbl">${esc(preOn ? t('on') : t('off'))}</span><span class="track"><span class="knob"></span></span></button></div></div>
     <div class="upd-subhead"><span>${esc(t('upd_hot_head'))}</span>
-      <button class="${allBtnCls}" data-act="upd-apply-all" ${updDisabled ? 'disabled' : ''}>${icon('refresh', 'sm')}${esc(allLabel)}</button></div>
+      <button class="${allBtnCls}" ${transferButton('all', 'upd-apply-all')}>${icon('refresh', 'sm')}${esc(transferLabel('all', allLabel))}</button></div>
+    ${S.updTransfer ? `<div class="upd-item"><label class="d" for="update-download-progress">${esc(t('upd_updating'))}</label>
+      <progress id="update-download-progress" ${S.updTransfer.total > 0 ? `max="${S.updTransfer.total}" value="${S.updTransfer.received}"` : ''}></progress></div>` : ''}
     ${compRow('dlssnr', 'upd_dnr_title', dnr, false)}
     ${compRow('openrr', 'upd_orr_title', orr, true)}
+    ${compRow('opensr', 'upd_opensr_title', osr, true)}
     ${compRow('cameraFilters', 'upd_cf_title', cf, true)}
     ${compRow('rtxRemixMc', 'upd_rtx_mc_title', rtx, true)}
-    <div class="upd-item"><div><div class="t">${esc(t('upd_pr_title'))}</div><div class="d" title="${esc(prMetaTip)}">${prMetaHtml}</div></div><div class="upd-item-ctl">${prReset}<button class="${prBtnCls}" data-act="upd-apply" data-target="presetsOverlay" ${updDisabled ? 'disabled' : ''}>${esc(prBtnLbl)}</button></div></div>
+    <div class="upd-item"><div><div class="t">${esc(t('upd_pr_title'))}</div><div class="d" title="${esc(prMetaTip)}">${prMetaHtml}</div></div><div class="upd-item-ctl">${prReset}<button class="${prBtnCls}" ${transferButton('presetsOverlay', 'upd-apply')} data-target="presetsOverlay">${esc(transferLabel('presetsOverlay', prBtnLbl))}</button></div></div>
     <div class="upd-item"><div><div class="t">${esc(t('upd_op_title'))}</div><div class="d" title="${esc(opMetaTip)}">${opMetaHtml}</div></div><div class="upd-item-ctl">${opCtl}</div></div>
     <button class="upd-disc-toggle" id="btn-upd-alerts" data-act="upd-alerts-toggle" aria-expanded="${S.alertsOpen}">
       <span class="upd-disc-lbl">${chevronSvg}<span>${esc(t('upd_alerts_lbl'))}</span></span>
@@ -1256,6 +1358,7 @@ function updatesCardHtml() {
         <label class="upd-alert-chk"><input type="checkbox" data-notify="data" ${np.data ? 'checked' : ''}><span>${esc(t('upd_al_data'))}</span></label>
         <label class="upd-alert-chk"><input type="checkbox" data-notify="dlssnr" ${np.dlssnr ? 'checked' : ''}><span>${esc(t('upd_al_dlssnr'))}</span></label>
         <label class="upd-alert-chk"><input type="checkbox" data-notify="openrr" ${np.openrr ? 'checked' : ''}><span>${esc(t('upd_al_openrr'))}</span></label>
+        <label class="upd-alert-chk"><input type="checkbox" data-notify="opensr" ${np.opensr ? 'checked' : ''}><span>${esc(t('upd_opensr_title'))}</span></label>
         <label class="upd-alert-chk"><input type="checkbox" data-notify="cameraFilters" ${np.cameraFilters ? 'checked' : ''}><span>${esc(t('upd_al_cf'))}</span></label>
       </div>
       <div class="upd-disc-hint">${esc(t('upd_alerts_hint'))}</div>
@@ -1326,6 +1429,7 @@ function settingsHtml() {
   const m = info.model || {};
   const dl = info.dlssd || {};
   const hasOpenRr = !!(p.openrr && p.openrr.available);
+  const hasOpenSr = !!(p.opensr && p.opensr.available);
   const hasCameraFilters = !!(p.cameraFilters && p.cameraFilters.available);
   const hasRtxMc = !!(p.rtxRemixMc && p.rtxRemixMc.available);
   const mc = (k) => `<span class="mstat ${m[k] || 'missing'}">${icon(m[k] === 'ok' ? 'checkCircle' : m[k] === 'bad' ? 'error' : 'info')}${k === 'aardwold' ? 'CC_SILVER_AARDWOLD' : 'CC_SMALL_FP8'} · ${esc(t('mc_' + (m[k] || 'missing')))}</span>`;
@@ -1351,6 +1455,7 @@ function settingsHtml() {
         <dt>${esc(t('set_arch'))}</dt><dd>Linux ${esc(p.arch)} · ${esc(t('bits', { b: p.bits }))}</dd>
         <dt>${esc(t('set_up'))}</dt><dd>${esc(p.upstreamVersion || '—')}</dd>
         ${hasOpenRr ? `<dt>${esc(t('set_openrr'))}</dt><dd>${esc(p.openrr.version || '0.1.7.1plus6')}${p.optipatcher ? ' · OptiPatcher' : ''}</dd>` : ''}
+        ${hasOpenSr ? `<dt>${esc(t('upd_opensr_title'))}</dt><dd>${esc(p.opensr.version || '—')}</dd>` : ''}
         ${hasCameraFilters ? `<dt>${esc(t('set_cf'))}</dt><dd>${esc(p.cameraFilters.version || '2.0.0')}</dd>` : ''}
         ${hasRtxMc ? `<dt>${esc(t('set_rtx_mc'))}</dt><dd>${esc(p.rtxRemixMc.version || '0.1.1-amd.3')}</dd>` : ''}
         <dt>${esc(t('set_path'))}</dt><dd title="${esc(p.root || '')}">${esc(p.root || '—')}</dd>
@@ -1429,7 +1534,7 @@ async function loadInfo() {
   S.dnrSrcModeDraft = !cs.dlssnr ? '' : (cs.dlssnr.toLowerCase() === 'gitlab' ? 'gitlab' : 'custom');
   S.dnrSrcCustomDraft = S.dnrSrcModeDraft === 'custom' ? cs.dlssnr : '';
   const normCf = (cs.cameraFilters || '').toLowerCase() === 'theautomatic' ? 'https://github.com/TheAutomatic/CameraFilters' : (cs.cameraFilters || '');
-  S.cfSrcModeDraft = !normCf ? '' : (normCf.toLowerCase() === 'upstream' ? 'upstream' : 'custom');
+  S.cfSrcModeDraft = (!normCf || normCf.toLowerCase() === 'upstream') ? '' : 'custom';
   S.cfSrcCustomDraft = S.cfSrcModeDraft === 'custom' ? normCf : '';
   applyTheme();
 }
@@ -1565,6 +1670,43 @@ async function copyText(text) {
   toast(t('copied'));
 }
 
+function beginUpdateTransfer(target) {
+  const transfer = { id: crypto.randomUUID(), active: false, cancelling: false, received: 0, total: 0 };
+  S.updBusy = target;
+  S.updTransfer = transfer;
+  renderDialog();
+  const poll = async () => {
+    try {
+      const r = await api('/api/updates/progress?id=' + encodeURIComponent(transfer.id));
+      if (S.updTransfer !== transfer || !r.active) return;
+      Object.assign(transfer, r);
+      const cancel = $('[data-act="upd-cancel"]');
+      if (cancel) cancel.disabled = !transfer.cancellable || transfer.cancelling;
+      const progress = $('#update-download-progress');
+      if (progress) {
+        if (r.total > 0) {
+          progress.max = r.total;
+          progress.value = r.received;
+        } else {
+          progress.removeAttribute('value');
+        }
+      }
+    } catch (e) { /* A failed poll does not interrupt the update. */ }
+    finally {
+      if (S.updTransfer === transfer) transfer.timer = setTimeout(poll, 350);
+    }
+  };
+  transfer.timer = setTimeout(poll, 350);
+  return transfer.id;
+}
+
+function endUpdateTransfer(restarting = false) {
+  if (S.updTransfer) clearTimeout(S.updTransfer.timer);
+  S.updTransfer = null;
+  if (!restarting) S.updBusy = '';
+  renderDialog();
+}
+
 const ACT = {
   async select(el) { S.selId = el.dataset.id; renderLibrary(); renderDetail(); $('#detail').scrollTop = 0; },
   async rescan() { await loadGames(true); },
@@ -1582,9 +1724,11 @@ const ACT = {
   },
   async 'upd-self-update'() {
     if (S.updBusy) return;
-    S.updBusy = 'launcher'; renderDialog();
+    const transferId = beginUpdateTransfer('launcher');
     try {
-      const r = await api('/api/updates/self-update', {});
+      const r = await api('/api/updates/self-update', { transferId });
+      if (r.cancelled) { endUpdateTransfer(); toast(t('upd_cancelled')); return; }
+      endUpdateTransfer(true);
       toast(t('upd_restarting'));
       if (r && r.restarting) {
         // Poll until the restarted launcher is back on the same port + token, then reload cleanly
@@ -1604,8 +1748,25 @@ const ACT = {
       }
     } catch (e) {
       toast(errText(e), true);
-      S.updBusy = '';
+      endUpdateTransfer();
+    }
+  },
+  async 'upd-cancel'() {
+    const transfer = S.updTransfer;
+    if (!transfer || !transfer.cancellable || transfer.cancelling) return;
+    transfer.cancelling = true;
+    renderDialog();
+    try {
+      const r = await api('/api/updates/cancel', { transferId: transfer.id });
+      if (!r.ok && S.updTransfer === transfer) {
+        transfer.cancellable = false;
+        transfer.cancelling = false;
+        renderDialog();
+      }
+    } catch (e) {
+      transfer.cancelling = false;
       renderDialog();
+      toast(errText(e), true);
     }
   },
   async 'upd-toggle-auto'() {
@@ -1636,9 +1797,9 @@ const ACT = {
     if (!target || S.updBusy || S.updChecking) return;
     const item = ((S.updates && S.updates.items) || {})[target] || {};
     const forceCheck = !item.updateAvailable || target === 'optipatcher';
-    S.updBusy = target; renderDialog();
+    const transferId = beginUpdateTransfer(target);
     try {
-      const r = await api('/api/updates/apply', { target, forceCheck });
+      const r = await api('/api/updates/apply', { target, forceCheck, transferId });
       S.updates = r.updates || S.updates;
       if (S.info) {
         S.info.updates = S.updates;
@@ -1646,15 +1807,15 @@ const ACT = {
         if (Array.isArray(r.presetCategories)) S.info.presetCategories = r.presetCategories;
       }
       renderUpdatePill(); renderDetail();
-      toast(r.updated && r.updated.length ? t('upd_toast_n', { n: r.updated.length }) : t('upd_toast_none'));
+      toast(r.cancelled ? t('upd_cancelled') : r.updated && r.updated.length ? t('upd_toast_n', { n: r.updated.length }) : t('upd_toast_none'));
     } catch (e) { toast(errText(e), true); }
-    finally { S.updBusy = ''; renderDialog(); }
+    finally { endUpdateTransfer(); }
   },
   async 'upd-apply-all'() {
     if (S.updBusy || S.updChecking) return;
-    S.updBusy = 'all'; renderDialog();
+    const transferId = beginUpdateTransfer('all');
     try {
-      const r = await api('/api/updates/apply', { target: 'all', forceCheck: true });
+      const r = await api('/api/updates/apply', { target: 'all', forceCheck: true, transferId });
       S.updates = r.updates || S.updates;
       if (S.info) {
         S.info.updates = S.updates;
@@ -1664,11 +1825,12 @@ const ACT = {
       renderUpdatePill(); renderDetail();
       const n = (r.updated || []).length;
       const errKeys = Object.keys(r.errors || {});
-      if (n > 0) toast(t('upd_toast_n', { n }));
+      if (r.cancelled) toast(t('upd_cancelled'));
+      else if (n > 0) toast(t('upd_toast_n', { n }));
       else if (errKeys.length) toast(r.errors[errKeys[0]], true);
       else toast(t('upd_toast_none'));
     } catch (e) { toast(errText(e), true); }
-    finally { S.updBusy = ''; renderDialog(); }
+    finally { endUpdateTransfer(); }
   },
   async 'upd-reset'(el) {
     const target = el.dataset.target || '';
@@ -1744,7 +1906,7 @@ const ACT = {
       S.dnrSrcModeDraft = !cs.dlssnr ? '' : (cs.dlssnr.toLowerCase() === 'gitlab' ? 'gitlab' : 'custom');
       S.dnrSrcCustomDraft = S.dnrSrcModeDraft === 'custom' ? cs.dlssnr : '';
       const normCf = (cs.cameraFilters || '').toLowerCase() === 'theautomatic' ? 'https://github.com/TheAutomatic/CameraFilters' : (cs.cameraFilters || '');
-      S.cfSrcModeDraft = !normCf ? '' : (normCf.toLowerCase() === 'upstream' ? 'upstream' : 'custom');
+      S.cfSrcModeDraft = (!normCf || normCf.toLowerCase() === 'upstream') ? '' : 'custom';
       S.cfSrcCustomDraft = S.cfSrcModeDraft === 'custom' ? normCf : '';
     }
     renderDialog();
@@ -1754,8 +1916,9 @@ const ACT = {
     const dMode = $('#upd-src-dnr-mode')?.value ?? S.dnrSrcModeDraft;
     const dVal = dMode === 'custom' ? ($('#upd-src-dnr-custom')?.value ?? S.dnrSrcCustomDraft).trim() : dMode;
     const cMode = $('#upd-src-cf-mode')?.value ?? S.cfSrcModeDraft;
-    const cVal = cMode === 'custom' ? ($('#upd-src-cf-custom')?.value ?? S.cfSrcCustomDraft).trim() : cMode;
-    if ((dMode === 'custom' && !dVal) || (cMode === 'custom' && !cVal)) { toast(t('upd_src_empty_custom'), true); return; }
+    const rawCVal = cMode === 'custom' ? ($('#upd-src-cf-custom')?.value ?? S.cfSrcCustomDraft).trim() : cMode;
+    const cVal = /^https:\/\/github\.com\/d-phoebefox\/camerafilters(?:\.git)?\/?$/i.test(rawCVal) ? '' : rawCVal;
+    if ((dMode === 'custom' && !dVal) || (cMode === 'custom' && !rawCVal)) { toast(t('upd_src_empty_custom'), true); return; }
     const curS = (S.info && S.info.settings) || {};
     const curCs = curS.componentSources || {};
     const needConfirm = (
@@ -1776,7 +1939,7 @@ const ACT = {
       S.dnrSrcModeDraft = !csNow.dlssnr ? '' : (csNow.dlssnr.toLowerCase() === 'gitlab' ? 'gitlab' : 'custom');
       S.dnrSrcCustomDraft = S.dnrSrcModeDraft === 'custom' ? csNow.dlssnr : '';
       const normCfNow = (csNow.cameraFilters || '').toLowerCase() === 'theautomatic' ? 'https://github.com/TheAutomatic/CameraFilters' : (csNow.cameraFilters || '');
-      S.cfSrcModeDraft = !normCfNow ? '' : (normCfNow.toLowerCase() === 'upstream' ? 'upstream' : 'custom');
+      S.cfSrcModeDraft = (!normCfNow || normCfNow.toLowerCase() === 'upstream') ? '' : 'custom';
       S.cfSrcCustomDraft = S.cfSrcModeDraft === 'custom' ? normCfNow : '';
       renderDialog(); toast(t('upd_src_saved'));
       await checkUpdates(true, false);
@@ -1804,6 +1967,7 @@ const ACT = {
   async lumenite() { const g = selected(); const f = formFor(g); f.lumenite = !f.lumenite; renderDetail(); },
   async 'toggle-nr'() { const g = selected(); const f = formFor(g); f.nr = !f.nr; renderDetail(); },
   async 'toggle-openrr'() { const g = selected(); const f = formFor(g); f.openrr = !f.openrr; renderDetail(); },
+  async 'toggle-opensr'() { const g = selected(); const f = formFor(g); f.opensr = !f.opensr; renderDetail(); },
   async 'toggle-cf'() { const g = selected(); const f = formFor(g); f.cameraFilters = !f.cameraFilters; renderDetail(); },
   async 'openrr-spoof'() { const g = selected(); const f = formFor(g); f.openrrSpoof = f.openrrSpoof === 'full' ? 'auto' : 'full'; renderDetail(); },
   async optipatcher() { const g = selected(); const f = formFor(g); f.optipatcher = !f.optipatcher; renderDetail(); },
@@ -1823,19 +1987,27 @@ const ACT = {
     const opti = f.route === 'optiscaler' || f.route === 'rtx-remix-mc';
     const hasOpenRr = !!(p.openrr && p.openrr.available);
     const hasCameraFilters = !!(p.cameraFilters && p.cameraFilters.available);
-    const hasAnyOptiAddon = hasOpenRr || (f.route === 'optiscaler' && hasCameraFilters);
+    const hasOpenSr = f.route === 'optiscaler' && !!(p.opensr && p.opensr.available);
+    const hasAnyOptiAddon = hasOpenRr || hasOpenSr || (f.route === 'optiscaler' && hasCameraFilters);
     const wantNr = f.route === 'rtx-remix-mc' ? !!f.nr : (!opti || !hasAnyOptiAddon || f.nr);
     const wantOpenRr = opti && hasOpenRr && f.openrr;
     const wantCameraFilters = f.route === 'optiscaler' && hasCameraFilters && f.cameraFilters;
     const wantOptiPatcher = opti && !!p.optipatcher && f.optipatcher;
-    startJob('/api/install', {
+    const wantOpenSr = hasOpenSr && f.opensr;
+    const install = () => startJob('/api/install', {
       id: g.id, route: f.route, model: f.model, style: f.style,
       lumenite: !opti && f.lumenite,
-      nr: wantNr, openrr: wantOpenRr, cameraFilters: wantCameraFilters, openrrSpoof: f.openrrSpoof, optipatcher: wantOptiPatcher,
+      nr: wantNr, openrr: wantOpenRr, opensr: wantOpenSr, cameraFilters: wantCameraFilters, openrrSpoof: f.openrrSpoof, optipatcher: wantOptiPatcher,
       dll: wantNr ? (f.dll.trim() || null) : null,
       dlssd: wantOpenRr ? (f.dlssd.trim() || null) : null,
     });
     delete S.flash[g.id];
+    if (wantOpenSr) {
+      openDialog({ type: 'confirm', title: t('opensr_cf_title'), text: t('opensr_cf_text'),
+        ok: t(g.status.installed ? 'reinstall' : 'install'), okClass: 'primary', onOk: install });
+    } else {
+      install();
+    }
   },
   async uninstall() {
     const g = selected();
@@ -1846,7 +2018,7 @@ const ACT = {
   async 'open-preset-lib'() {
     const g = selected();
     if (!g) return;
-    const presets = presetsList();
+    const presets = presetCards();
     if (!presets.length) return;
     const initCat = g.presetCategory || 'all';
     const firstMatch = (initCat === 'all' ? presets : presets.filter((p) => p.category === initCat))[0] || presets[0];
@@ -1857,8 +2029,7 @@ const ACT = {
       presetId: firstMatch.id,
     };
     dlg.onOk = async () => {
-      const pid = dlg.presetId || firstMatch.id;
-      const pr = presetsList().find((p) => p.id === pid) || firstMatch;
+      const pr = dialogPreset(dlg);
       if (!pr) return;
       try {
         const r = await api('/api/preset/apply', { id: g.id, presetId: pr.id });
@@ -1877,17 +2048,19 @@ const ACT = {
   'plib-cat'(el) {
     if (!S.dialog || S.dialog.type !== 'preset') return;
     S.dialog.cat = el.dataset.cat || 'all';
+    S.dialog.tier = S.dialog.effectId = '';
     renderDialog();
   },
   'plib-pick'(el) {
     if (!S.dialog || S.dialog.type !== 'preset') return;
     S.dialog.presetId = el.dataset.id || '';
+    S.dialog.tier = S.dialog.effectId = '';
     renderDialog();
   },
   async 'plib-export'() {
     if (!S.dialog || S.dialog.type !== 'preset') return;
     const g = S.dialog.game || selected();
-    const pr = presetsList().find((p) => p.id === S.dialog.presetId) || presetsList()[0];
+    const pr = dialogPreset(S.dialog);
     if (!g || !pr) return;
     try {
       const url = `/api/preset/export?id=${encodeURIComponent(g.id)}&preset=${encodeURIComponent(pr.id)}`;
@@ -1987,7 +2160,15 @@ document.addEventListener('input', (ev) => {
   }
 });
 document.addEventListener('change', async (ev) => {
-  if (ev.target.id === 'sel-model') { formFor(selected()).model = ev.target.value; }
+  if (ev.target.id === 'plib-tier' || ev.target.id === 'plib-effect') {
+    const d = S.dialog;
+    if (!d || d.type !== 'preset') return;
+    if (ev.target.id === 'plib-tier') { d.tier = ev.target.value; d.effectId = ''; }
+    else d.effectId = ev.target.value;
+    renderDialog();
+    document.getElementById(ev.target.id)?.focus();
+  }
+  else if (ev.target.id === 'sel-model') { formFor(selected()).model = ev.target.value; }
   else if (ev.target.id === 'sel-preset') { const g = selected(); if (g) { formFor(g).presetId = ev.target.value; renderDetail(); } }
   else if (ev.target.id === 'fb-hidden') { const d = S.dialog; d.hidden = ev.target.checked; browse(d, d.res ? d.res.path : ''); }
   else if (ev.target.id === 'upd-proxy-mode') {

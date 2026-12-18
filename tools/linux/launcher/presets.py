@@ -8,6 +8,7 @@ retires stale higher layers, and creates an atomic backup before replacing the I
 from __future__ import annotations
 
 import datetime
+import json
 import os
 import re
 import secrets
@@ -17,6 +18,7 @@ from typing import Optional
 
 _HEADER_RE = re.compile(r"^\s*\[([^\]]+)\]\s*(?:[;#].*)?$")
 _ASSIGN_RE = re.compile(r"^(\s*)([^=;#]+?)(\s*=\s*)([^;#]*)(.*)$")
+_SPATIAL_COMPRESSION = "nrspatialcompression"
 
 _RENODX_KEYS = {
     "NeuralUplift", "NRHookPoint", "NRIntensity", "NRStyle", "NRLocalTone", "NRLocalStructure",
@@ -44,7 +46,7 @@ _RENODX_KEYS = {
     "NRFeedMode", "NRPresentEncoding", "NRPresentWhiteNits", "NRPresentWhiteSource",
     "NRNormGovernor", "NRNormCutAware", "NRNormAttackStops", "NRNormReleaseStops",
     "NRNormSlewStops", "NRPresentGuides", "NRDepthMode", "NRMVecScaleX", "NRMVecScaleY",
-    "NROutputRect", "NRPresentFrames", "NRPresentFgSource",
+    "NROutputRect", "NRPresentFrames", "NRPresentFgSource", "NRSpatialCompression",
 }
 
 _WILSJO_KEYS = {
@@ -106,6 +108,7 @@ CATEGORIES = (
     {"id": 'fallendoll', "labelZh": '堕落玩偶', "labelEn": 'Fallen Doll'},
     {"id": 'witcher3', "labelZh": '巫师 3', "labelEn": 'The Witcher 3'},
     {"id": 'pbz', "labelZh": '影之刃零', "labelEn": 'Phantom Blade Zero'},
+    {"id": 'silver-palace', "labelZh": '白银之城', "labelEn": 'Silver Palace'},
 )
 
 _APPID_TO_CATEGORY = {
@@ -142,6 +145,10 @@ _PATH_AND_TITLE_TOKENS = (
     ("wutheringwaves", "wuwa"),
     ("鸣潮", "wuwa"),
     ("鳴潮", "wuwa"),
+    ("silver palace", "silver-palace"),
+    ("silverpalace", "silver-palace"),
+    ("白银之城", "silver-palace"),
+    ("白銀之城", "silver-palace"),
     ("neverness to everness", "nte"),
     ("nevernesstoeverness", "nte"),
     ("neverness-to-everness", "nte"),
@@ -185,8 +192,8 @@ PRESETS = (
         "author": "Al菲比",
         "badgeZh": '通用',
         "badgeEn": 'General',
-        "modelTagZh": '新模型 SMALL',
-        "modelTagEn": 'New SMALL',
+        "modelTagZh": 'Small',
+        "modelTagEn": 'Small',
         "titleZh": '通用 · 单双层参数（新模型）',
         "titleEn": 'General · Dual-Layer (New Model)',
         "subtitleZh": '多游戏通用双层预设（双层 wilsjo2，新模型 Optimized-Ultra）',
@@ -271,8 +278,8 @@ PRESETS = (
         "author": "Al菲比",
         "badgeZh": '通用',
         "badgeEn": 'General',
-        "modelTagZh": '旧模型 SILVER',
-        "modelTagEn": 'Legacy SILVER',
+        "modelTagZh": 'Silver',
+        "modelTagEn": 'Silver',
         "titleZh": '通用 · 单双层参数（旧模型）',
         "titleEn": 'General · Dual-Layer (Legacy Model)',
         "subtitleZh": '多游戏通用双层预设（双层 wilsjo2，旧模型 Optimized-Ultra）',
@@ -358,8 +365,8 @@ PRESETS = (
         "author": "Al菲比",
         "badgeZh": '日常',
         "badgeEn": 'Daily',
-        "modelTagZh": '新模型 SMALL',
-        "modelTagEn": 'New SMALL',
+        "modelTagZh": 'Small',
+        "modelTagEn": 'Small',
         "titleZh": '鸣潮 · 单双层超写实质感增强',
         "titleEn": 'Wuthering Waves · Dual-Layer Hyper-Real',
         "subtitleZh": '《鸣潮》日常双层超写实质感预设（wilsjo2 Present + RenoDX Before，新模型 Optimized-Ultra）',
@@ -459,8 +466,8 @@ PRESETS = (
         "author": "Al菲比",
         "badgeZh": '拍照专用',
         "badgeEn": 'Photo',
-        "modelTagZh": '新模型 SMALL',
-        "modelTagEn": 'New SMALL',
+        "modelTagZh": 'Small',
+        "modelTagEn": 'Small',
         "titleZh": '鸣潮 · 单双层超写实（拍照用）',
         "titleEn": 'Wuthering Waves · Hyper-Real (Photo Mode)',
         "subtitleZh": '《鸣潮》极致静态拍照特调（双层 RenoDX，Style Grade=0，不建议日常游玩）',
@@ -555,8 +562,8 @@ PRESETS = (
         "author": "Al菲比",
         "badgeZh": '日常 1',
         "badgeEn": 'Daily 1',
-        "modelTagZh": '新模型 SMALL',
-        "modelTagEn": 'New SMALL',
+        "modelTagZh": 'Small',
+        "modelTagEn": 'Small',
         "titleZh": '异环 · 单双层超写实质感增强',
         "titleEn": 'NTE · Dual-Layer Hyper-Real',
         "subtitleZh": '《异环》特调双层超写实质感预设（wilsjo2 Present + RenoDX Before，新模型 Optimized-Ultra）',
@@ -650,8 +657,8 @@ PRESETS = (
         "author": "Al菲比",
         "badgeZh": '日常 2',
         "badgeEn": 'Daily 2',
-        "modelTagZh": '新模型 SMALL',
-        "modelTagEn": 'New SMALL',
+        "modelTagZh": 'Small',
+        "modelTagEn": 'Small',
         "titleZh": '异环 · 单双层超写实质感增强 2',
         "titleEn": 'NTE · Dual-Layer Hyper-Real 2',
         "subtitleZh": '《异环》第二版双层超写实预设（双层 RenoDX，新模型 Optimized-Ultra）',
@@ -833,8 +840,8 @@ PRESETS = (
         "author": "Al菲比",
         "badgeZh": '强烈 / 拍照',
         "badgeEn": 'Strong',
-        "modelTagZh": '新模型 SMALL',
-        "modelTagEn": 'New SMALL',
+        "modelTagZh": 'Small',
+        "modelTagEn": 'Small',
         "titleZh": '异环 · 单双层超写实强烈效果',
         "titleEn": 'NTE · Dual-Layer Hyper-Real (Strong)',
         "subtitleZh": '《异环》强烈写实光影预设（双层 RenoDX，适合重口味与拍照）',
@@ -923,8 +930,8 @@ PRESETS = (
         "author": "Al菲比",
         "badgeZh": '写实',
         "badgeEn": 'Realistic',
-        "modelTagZh": '新模型 SMALL',
-        "modelTagEn": 'New SMALL',
+        "modelTagZh": 'Small',
+        "modelTagEn": 'Small',
         "titleZh": '赛博朋克 2077 · 单双层写实',
         "titleEn": 'Cyberpunk 2077 · Dual-Layer Realistic',
         "subtitleZh": '《赛博朋克 2077》写实质感预设（双层 RenoDX，Style Grade=1，新模型 Optimized-Ultra）',
@@ -1101,8 +1108,8 @@ PRESETS = (
         "author": "Al菲比",
         "badgeZh": '鲜艳',
         "badgeEn": 'Vivid',
-        "modelTagZh": '新模型 SMALL',
-        "modelTagEn": 'New SMALL',
+        "modelTagZh": 'Small',
+        "modelTagEn": 'Small',
         "titleZh": '赛博朋克 2077 · 单双层鲜艳',
         "titleEn": 'Cyberpunk 2077 · Dual-Layer Vivid',
         "subtitleZh": '《赛博朋克 2077》鲜艳霓虹预设（双层 RenoDX，Style Grade=0，新模型 Optimized-Ultra）',
@@ -1279,8 +1286,8 @@ PRESETS = (
         "author": "Al菲比",
         "badgeZh": '写实',
         "badgeEn": 'Realistic',
-        "modelTagZh": '旧模型 SILVER',
-        "modelTagEn": 'Legacy SILVER',
+        "modelTagZh": 'Silver',
+        "modelTagEn": 'Silver',
         "titleZh": '地平线 6 · 单双层写实',
         "titleEn": 'Forza Horizon 6 · Dual-Layer Realistic',
         "subtitleZh": '《极限竞速：地平线 6》写实预设（双层 RenoDX，Style Grade=1，旧模型 Optimized-Ultra）',
@@ -1457,8 +1464,8 @@ PRESETS = (
         "author": "Al菲比",
         "badgeZh": '鲜艳',
         "badgeEn": 'Vivid',
-        "modelTagZh": '旧模型 SILVER',
-        "modelTagEn": 'Legacy SILVER',
+        "modelTagZh": 'Silver',
+        "modelTagEn": 'Silver',
         "titleZh": '地平线 6 · 单双层鲜艳',
         "titleEn": 'Forza Horizon 6 · Dual-Layer Vivid',
         "subtitleZh": '《极限竞速：地平线 6》鲜艳预设（双层 RenoDX，Style Grade=0，旧模型 Optimized-Ultra）',
@@ -1635,8 +1642,8 @@ PRESETS = (
         "author": "Al菲比",
         "badgeZh": '写实',
         "badgeEn": 'Realistic',
-        "modelTagZh": '旧模型 SILVER',
-        "modelTagEn": 'Legacy SILVER',
+        "modelTagZh": 'Silver',
+        "modelTagEn": 'Silver',
         "titleZh": '燕云十六声 · 单双层写实质感增强',
         "titleEn": 'Where Winds Meet · Dual-Layer Realistic',
         "subtitleZh": '《燕云十六声》国风写实质感预设（双层 RenoDX，旧模型 Optimized-Ultra）',
@@ -1721,8 +1728,8 @@ PRESETS = (
         "author": "Al菲比",
         "badgeZh": '写实',
         "badgeEn": 'Realistic',
-        "modelTagZh": '新模型 SMALL',
-        "modelTagEn": 'New SMALL',
+        "modelTagZh": 'Small',
+        "modelTagEn": 'Small',
         "titleZh": '堕落玩偶 · 单双层写实质感增强',
         "titleEn": 'Fallen Doll · Dual-Layer Realistic',
         "subtitleZh": '《堕落玩偶》写实质感增强预设（wilsjo2 Present + RenoDX Before，新模型 Optimized-Ultra）',
@@ -1803,8 +1810,8 @@ PRESETS = (
         "author": "Al菲比",
         "badgeZh": '写实',
         "badgeEn": 'Realistic',
-        "modelTagZh": '新模型 SMALL',
-        "modelTagEn": 'New SMALL',
+        "modelTagZh": 'Small',
+        "modelTagEn": 'Small',
         "titleZh": '巫师 3 · 单双层写实质感增强',
         "titleEn": 'The Witcher 3 · Dual-Layer Realistic',
         "subtitleZh": '《巫师 3：狂猎》写实质感增强预设（wilsjo2 Before + RenoDX Present，新模型 Optimized-Ultra）',
@@ -1890,8 +1897,8 @@ PRESETS = (
         "author": "Al菲比",
         "badgeZh": '写实',
         "badgeEn": 'Realistic',
-        "modelTagZh": '新模型 SMALL',
-        "modelTagEn": 'New SMALL',
+        "modelTagZh": 'Small',
+        "modelTagEn": 'Small',
         "titleZh": '影之刃零 · 单双层写实质感增强',
         "titleEn": 'Phantom Blade Zero · Dual-Layer Realistic',
         "subtitleZh": '《影之刃零》双层 Before 写实质感增强预设（wilsjo2 Before + RenoDX Before，新模型 Optimized-Ultra）',
@@ -1974,8 +1981,33 @@ PRESETS = (
     },
 )
 
+def _load_filter_presets() -> tuple[dict, ...]:
+    sources = json.loads(Path(__file__).with_name("web").joinpath("filter-presets.json").read_text(encoding="utf-8"))
+    entries = []
+    for source in sources:
+        entries.append({
+            "author": "Al菲比",
+            "badgeZh": "通用",
+            "badgeEn": "General",
+            "modelTagZh": "Small",
+            "modelTagEn": "Small",
+            "subtitleZh": "",
+            "subtitleEn": "",
+            "summaryZh": "CC_SMALL_FP8_OPTIMIZED",
+            "summaryEn": "CC_SMALL_FP8_OPTIMIZED",
+            "gameNoticeZh": "",
+            "gameNoticeEn": "",
+            "tipsZh": "",
+            "tipsEn": "",
+            "requiredModels": ("CC_SMALL_FP8_OPTIMIZED.bin",),
+            **source,
+        })
+    return tuple(entries)
+
+
+PRESETS += _load_filter_presets()
 _BY_ID = {p["id"]: p for p in PRESETS}
-BASE_REVISION = 2026120101
+BASE_REVISION = 2026121403
 
 _ALLOWED_REQUIRED_MODELS = frozenset({
     "CC_SMALL_FP8_OPTIMIZED.bin",
@@ -2145,7 +2177,6 @@ def _load_overlay(overlay_path: Optional[Path]) -> Optional[dict]:
         cached = _OVERLAY_CACHE.get(key)
         if cached and cached[0] == (st.st_mtime_ns, st.st_size):
             return cached[1]
-        import json
         doc = json.loads(p.read_text(encoding="utf-8"))
         val = validate_overlay(doc)
         _OVERLAY_CACHE[key] = ((st.st_mtime_ns, st.st_size), val)
@@ -2163,7 +2194,9 @@ def _merged_presets(overlay_path: Optional[Path] = None) -> tuple[list[dict], di
     for p in ov["presets"]:
         if p["id"] not in by_id:
             order.append(p["id"])
-        by_id[p["id"]] = p
+        original = _BY_ID.get(p["id"], {})
+        tier = {k: original[k] for k in ("tierZh", "tierEn") if k in original}
+        by_id[p["id"]] = {**p, **tier}
     return [by_id[pid] for pid in order], by_id
 
 
@@ -2236,6 +2269,8 @@ def public_preset(preset: dict) -> dict:
         "tipsZh": preset["tipsZh"],
         "tipsEn": preset["tipsEn"],
         "requiredModels": list(preset["requiredModels"]),
+        "tierZh": preset.get("tierZh"),
+        "tierEn": preset.get("tierEn"),
     }
 
 
@@ -2309,6 +2344,12 @@ def apply_preset_bytes(existing: bytes, preset: dict) -> bytes:
     nl = "\r\n" if "\r\n" in text else "\n"
     by_section, layers = _parse_preset_source(preset["iniSource"])
     remaining = {k: (v[0], list(v[1])) for k, v in by_section.items()}
+    spatial_compression_scopes = {
+        layer for layer, entries in layers.items()
+        if any(key.casefold() == _SPATIAL_COMPRESSION for key, _ in entries)
+    }
+    if any(key.casefold() == _SPATIAL_COMPRESSION for key, _ in by_section.get("renodx", ("", []))[1]):
+        spatial_compression_scopes.add(0)
 
     out: list[str] = []
     layer_locals: dict[int, list[str]] = {}
@@ -2340,8 +2381,8 @@ def apply_preset_bytes(existing: bytes, preset: dict) -> bytes:
         if in_layer:
             am = _ASSIGN_RE.match(stripped)
             if am:
-                key = am.group(2).strip()
-                if key.casefold() not in _LAYER_FIELDS:
+                key = am.group(2).strip().casefold()
+                if key not in _LAYER_FIELDS or (key == _SPATIAL_COMPRESSION and layer_no not in spatial_compression_scopes):
                     layer_locals[layer_no].append(raw)
             else:
                 layer_locals[layer_no].append(raw)
@@ -2350,8 +2391,8 @@ def apply_preset_bytes(existing: bytes, preset: dict) -> bytes:
         if section is not None:
             am = _ASSIGN_RE.match(stripped)
             if am:
-                key = am.group(2).strip()
-                if (section.casefold(), key.casefold()) in _GLOBAL_FIELDS:
+                key = am.group(2).strip().casefold()
+                if (section.casefold(), key) in _GLOBAL_FIELDS and (key != _SPATIAL_COMPRESSION or 0 in spatial_compression_scopes):
                     out.append(";" + stripped + (ending or nl))
                     continue
 

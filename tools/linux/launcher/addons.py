@@ -257,6 +257,7 @@ def apply_plugin_language(
     lang: str,
     want_nr: bool = True,
     want_openrr: bool = False,
+    want_opensr: bool = False,
 ) -> None:
     """For Chinese users (lang == 'zh'), automatically set plugin INIs to zh-CN; others stay English."""
     if (lang or "").casefold() != "zh":
@@ -276,6 +277,54 @@ def apply_plugin_language(
             _set_ini_key(otter_ini, "OtterRR", "Language", "zh-CN")
         elif openrr_ini.is_file():
             _set_ini_key(openrr_ini, "OpenRR", "Language", "zh-CN")
+    if want_opensr and (game / "OptiScaler.ini").is_file():
+        _set_ini_key(game / "OptiScaler.ini", "Plugin.opensr-amd", "Language", "zh-CN")
+
+
+def _is_dangling_font_path(raw_val: Optional[str], base_dir: Path) -> bool:
+    """Return True when TTFFontPath points to a provably missing file on the Linux host or relative to base_dir.
+
+    Non-Z: Windows drive paths (e.g. ``C:\\Windows\\Fonts\\...`` or custom Wine ``D:\\Game\\OptiScaler\\fonts\\...``)
+    cannot be reliably resolved without scanning arbitrary Wine prefix dosdevices mappings, so they are always preserved.
+    """
+    if _is_unset_ini_value(raw_val):
+        return False
+    val = _strip_ini_value(raw_val or "")
+    cleaned = re.sub(r"\s+[;#].*$", "", val).strip()
+    cleaned = _strip_ini_value(cleaned)
+    candidates = [c for c in (val, cleaned) if c]
+    managed_re = re.compile(
+        r"(?:^|[\\/])(?:openrr-amd|otterrr|opensr-amd|dlssnr-amd)[\\/]lang[\\/]fonts[\\/]"
+        r"|(?:^|[\\/])optiscaler[\\/]fonts[\\/]",
+        re.IGNORECASE,
+    )
+    verifiable_missing = False
+    for cand in candidates:
+        if re.match(r"^[zZ]:[\\/]", cand):
+            posix = "/" + cand[2:].replace("\\", "/").lstrip("/")
+            if Path(posix).is_file():
+                return False
+            verifiable_missing = True
+            continue
+        if re.match(r"^[A-Ya-y]:[\\/]", cand):
+            # Non-Z: Wine drive mapping — cannot confirm nonexistent on host, preserve user config.
+            return False
+        if cand.startswith("/"):
+            if Path(cand).is_file():
+                return False
+            verifiable_missing = True
+            continue
+        if managed_re.search(cand):
+            rel_posix = cand.replace("\\", "/").lstrip("/")
+            if (base_dir / rel_posix).is_file():
+                return False
+            verifiable_missing = True
+            continue
+        if (base_dir / cand.replace("\\", "/")).is_file():
+            return False
+        # Unrecognized relative path on host -> preserve unless proven missing under Z:/POSIX/managed.
+        return False
+    return verifiable_missing
 
 
 def patch_optiscaler_ini(
@@ -286,6 +335,7 @@ def patch_optiscaler_ini(
     prior_openrr: bool = False,
     cjk_font_path: Optional[str] = None,
     vulkan_auto: bool = False,
+    want_opensr: bool = False,
 ) -> None:
     """Patch ``OptiScaler.ini`` in-place while preserving line endings and existing comments."""
     raw = ini_path.read_bytes().decode("utf-8", errors="surrogateescape")
@@ -293,6 +343,8 @@ def patch_optiscaler_ini(
     lines = raw.split(nl)
 
     wanted = {("Plugins", "LoadAsiPlugins"): "true"}
+    if want_opensr:
+        wanted[("Upscalers", "Dx12Upscaler")] = "OpenSR"
     if want_nr:
         wanted[("Menu", "FGShortcutKey")] = "-1"
     if want_openrr:
@@ -309,34 +361,33 @@ def patch_optiscaler_ini(
     for key, val in spoof_vals.items():
         wanted[("Spoofing", key)] = val
 
-    # Inspect existing [Menu] font settings before rewriting so custom fonts/sizes are never clobbered.
+    # Inspect existing [Menu] font settings before rewriting so custom fonts/sizes are never clobbered,
+    # while dangling RedOtter-managed or missing Z:/POSIX TTFFontPath values are repaired or reset to auto.
     cur_menu_ttf: Optional[str] = None
     cur_menu_font_size: Optional[str] = None
+    sec_scan = None
+    for line in lines:
+        m = re.match(r"^\s*\[([^\]]+)\]", line.lstrip("\ufeff"))
+        if m:
+            sec_scan = m.group(1).casefold()
+            continue
+        if sec_scan == "menu":
+            e = re.match(r"^\s*([A-Za-z0-9_]+)\s*=(.*)$", line)
+            if e:
+                k_low = e.group(1).casefold()
+                if k_low == "ttffontpath" and cur_menu_ttf is None:
+                    cur_menu_ttf = e.group(2)
+                elif k_low == "fontsize" and cur_menu_font_size is None:
+                    cur_menu_font_size = e.group(2)
+    is_dangling_ttf = _is_dangling_font_path(cur_menu_ttf, ini_path.parent)
     if cjk_font_path:
-        sec_scan = None
-        for line in lines:
-            m = re.match(r"^\s*\[([^\]]+)\]", line.lstrip("\ufeff"))
-            if m:
-                sec_scan = m.group(1).casefold()
-                continue
-            if sec_scan == "menu":
-                e = re.match(r"^\s*([A-Za-z0-9_]+)\s*=(.*)$", line)
-                if e:
-                    k_low = e.group(1).casefold()
-                    if k_low == "ttffontpath" and cur_menu_ttf is None:
-                        cur_menu_ttf = e.group(2)
-                    elif k_low == "fontsize" and cur_menu_font_size is None:
-                        cur_menu_font_size = e.group(2)
-        is_stale_legacy_rr_font = bool(
-            cur_menu_ttf
-            and "otterrr" in cjk_font_path.casefold()
-            and re.search(r"(?:^|[\\/])openrr-amd[\\/]lang[\\/]fonts[\\/]", _strip_ini_value(cur_menu_ttf), re.IGNORECASE)
-        )
-        if _is_unset_ini_value(cur_menu_ttf) or is_stale_legacy_rr_font:
+        if _is_unset_ini_value(cur_menu_ttf) or is_dangling_ttf:
             wanted[("Menu", "UseHQFont")] = "true"
             wanted[("Menu", "TTFFontPath")] = cjk_font_path
             if _is_unset_ini_value(cur_menu_font_size):
                 wanted[("Menu", "FontSize")] = "16"
+    elif is_dangling_ttf:
+        wanted[("Menu", "TTFFontPath")] = "auto"
 
     lookup = {(s.casefold(), k.casefold()): v for (s, k), v in wanted.items()}
     sec = None
@@ -367,7 +418,10 @@ def patch_optiscaler_ini(
         ]
         _ensure_ini_keys(lines, "Spoofing", missing_spoof)
 
-    # Ensure [Menu] CJK font keys exist when configuring OpenRR default font.
+    if want_opensr and ("upscalers", "dx12upscaler") not in seen:
+        _ensure_ini_keys(lines, "Upscalers", [("Dx12Upscaler", "OpenSR")])
+
+    # Ensure [Menu] CJK font keys exist when configuring the default font.
     missing_menu = [
         (key, wanted[("Menu", key)])
         for key in ("UseHQFont", "TTFFontPath", "FontSize")
@@ -670,6 +724,18 @@ def install_optiscaler_only(pkg: Package, game_dir: Path, log: Callable[[str, st
                 pass
 
 
+def read_opensr_user_dll(game_dir: Path) -> Optional[bytes | Path]:
+    path = game_dir / "opensr-amd" / "nvngx_dlss.dll"
+    try:
+        if path.is_symlink():
+            return path.readlink()
+        if is_pe64_file(path):
+            return path.read_bytes()
+    except OSError:
+        pass
+    return None
+
+
 def apply_optiscaler_addons(
     pkg: Package,
     game_dir: Path,
@@ -685,8 +751,11 @@ def apply_optiscaler_addons(
     want_camera_filters: bool = False,
     camera_filters_override: Optional[dict] = None,
     preserved_openrr: Optional[Path] = None,
+    want_opensr: bool = False,
+    opensr_override: Optional[dict] = None,
+    preserved_opensr_dll: Optional[bytes | Path] = None,
 ) -> int:
-    """Overlay OpenRR, CameraFilters, and/or OptiPatcher onto an installed OptiScaler game folder."""
+    """Overlay optional plugins onto an installed OptiScaler game folder."""
     root = pkg.root
     if not root:
         log("err", "Package root not found.")
@@ -890,7 +959,38 @@ def apply_optiscaler_addons(
             _record_logs(game, ("CameraFilters.log",), new_entries, owned)
             log("out", "CameraFilters %s installed into OptiScaler/plugins/ (LoadAsiPlugins=true)." % cf_ver_label)
 
-        apply_plugin_language(game, lang=lang, want_nr=want_nr, want_openrr=want_openrr)
+        if want_opensr:
+            osr_asi = Path((opensr_override or {}).get("asiPath") or (root / "optiscaler/asi/opensr-amd.asi"))
+            osr_assets = Path((opensr_override or {}).get("assetsDir") or (root / "opensr-amd"))
+            if not pkg.has_opensr or not is_pe64_file(osr_asi) or not (osr_assets / "shaders").is_dir():
+                log("err", "OpenSR payload is missing or invalid (opensr-amd.asi or shaders).")
+                return 1
+            user_dll = preserved_opensr_dll or read_opensr_user_dll(game)
+            _put_dir(game, "OptiScaler/plugins", new_entries, owned, owned_dirs)
+            _put_file(game, osr_asi, "OptiScaler/plugins/opensr-amd.asi", new_entries, owned, owned_dirs)
+            _save_existing(game, "opensr-amd", new_entries, owned)
+            target = game / "opensr-amd"
+            new_entries.append("D opensr-amd")
+            owned.add("opensr-amd")
+            _copy_tree_filtered(osr_assets, target)
+            if isinstance(user_dll, Path):
+                dll_path = target / "nvngx_dlss.dll"
+                dll_path.unlink(missing_ok=True)
+                dll_path.symlink_to(user_dll)
+            elif user_dll is not None:
+                _atomic_copy_bytes(user_dll, target / "nvngx_dlss.dll")
+            osr_font = target / "lang/fonts/NotoSansCJKsc-Regular.ttf"
+            shared_font = root / "dlssnr-amd/lang/fonts/NotoSansCJKsc-Regular.ttf"
+            if not osr_font.is_file() and shared_font.is_file():
+                osr_font.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(shared_font, osr_font)
+            if cjk_font_path is None and osr_font.is_file():
+                cjk_font_path = _to_wine_path(osr_font)
+            _record_logs(game, ("opensr-amd.log", "opensr-amd-crash.dmp"), new_entries, owned)
+            osr_version = (opensr_override or {}).get("version") or pkg.opensr_version
+            log("out", "OpenSR %s installed (Dx12Upscaler=OpenSR; D3D12 under Proton)." % osr_version)
+
+        apply_plugin_language(game, lang=lang, want_nr=want_nr, want_openrr=want_openrr, want_opensr=want_opensr)
 
         if want_optipatcher:
             if not pkg.has_optipatcher:
@@ -916,6 +1016,7 @@ def apply_optiscaler_addons(
                 prior_openrr=False,
                 cjk_font_path=cjk_font_path,
                 vulkan_auto=bool(exempt_exe),
+                want_opensr=want_opensr,
             )
         return 0
     finally:
