@@ -418,27 +418,44 @@ $wanted = [ordered]@{
     'Sharpness|Sharpness'    = '0.6'
     'Menu|ShowFps'           = 'false'
 }
-if ($Name -notmatch 'AzurPromilia') {
+if ($Name -match 'AzurPromilia') {
+    $wanted['XeFG|InterpolationCount'] = '3'
+    $wanted['XeFG|XeFGNativeBuffers']  = '8'
+} else {
     $wanted['FrameGen|Enabled']          = 'true'
     $wanted['FrameGen|FGInput']          = 'dlssg'
     $wanted['FrameGen|FGOutput']         = 'xefg'
-    $wanted['XeFG|InterpolationCount']   = '2'
+    $wanted['XeFG|InterpolationCount']   = 'auto'
 }
 $raw = [IO.File]::ReadAllText($iniPath)
 $newline = if ($raw.Contains("`r`n")) { "`r`n" } else { "`n" }
 $lines = $raw -split [regex]::Escape($newline)
 $section = $null; $seen = @{}
+$outLines = [Collections.Generic.List[string]]::new()
 for ($i = 0; $i -lt $lines.Length; $i++) {
-    if ($lines[$i] -match '^\s*\[([^\]]+)\]') { $section = $Matches[1]; continue }
-    if ($section -and $lines[$i] -match '^\s*([A-Za-z0-9_]+)\s*=') {
+    $line = $lines[$i]
+    if ($line -match '^\s*\[([^\]]+)\]') {
+        if ($section -eq 'XeFG' -and $wanted.Contains('XeFG|XeFGNativeBuffers') -and -not $seen.ContainsKey('XeFG|XeFGNativeBuffers')) {
+            $outLines.Add("XeFGNativeBuffers=$($wanted['XeFG|XeFGNativeBuffers'])")
+            $seen['XeFG|XeFGNativeBuffers'] = 1
+        }
+        $section = $Matches[1]
+        $outLines.Add($line)
+        continue
+    }
+    if ($section -and $line -match '^\s*([A-Za-z0-9_]+)\s*=') {
         $key = "$section|$($Matches[1])"
         if ($wanted.Contains($key) -and -not $seen.ContainsKey($key)) {
-            $lines[$i] = "$($Matches[1])=$($wanted[$key])"
+            $line = "$($Matches[1])=$($wanted[$key])"
             $seen[$key] = 1
         }
     }
+    $outLines.Add($line)
 }
-[IO.File]::WriteAllText($iniPath, ($lines -join $newline), [Text.UTF8Encoding]::new($false))
+if ($section -eq 'XeFG' -and $wanted.Contains('XeFG|XeFGNativeBuffers') -and -not $seen.ContainsKey('XeFG|XeFGNativeBuffers')) {
+    $outLines.Add("XeFGNativeBuffers=$($wanted['XeFG|XeFGNativeBuffers'])")
+}
+[IO.File]::WriteAllText($iniPath, ($outLines -join $newline), [Text.UTF8Encoding]::new($false))
 
 # 5. Stage OptiScaler/plugins/ and OptiPatcher.asi
 $optiPluginDst = Join-Path $stage 'OptiScaler/plugins'
@@ -596,11 +613,13 @@ foreach ($nrIniName in @('dlssnr-amd-optiscaler.ini', 'dlssnr-amd-optiscaler-ren
         }
         $nrRaw = [regex]::Replace($nrRaw, '(?ms)(\[RenoDX\][^\[]*?\bEnabled\s*=\s*)0', '${1}1')
         if ($nrRaw -match '(?m)^\[NRControl\]') {
-            if ($nrRaw -notmatch '(?ms)\[NRControl\][^\[]*?\bTheme\s*=') {
-                $nrRaw = [regex]::Replace($nrRaw, '(?m)^(\[NRControl\])', "`$1`r`nTheme = 4", 1)
+            if ($nrRaw -match '(?ms)\[NRControl\][^\[]*?\bTheme\s*=') {
+                $nrRaw = [regex]::Replace($nrRaw, '(?ms)(\[NRControl\][^\[]*?\bTheme\s*=\s*)[^\r\n]*', '${1}6', 1)
+            } else {
+                $nrRaw = [regex]::Replace($nrRaw, '(?m)^(\[NRControl\])', "`$1`r`nTheme = 6", 1)
             }
         } else {
-            $nrRaw = $nrRaw.TrimEnd() + "`r`n`r`n[NRControl]`r`nTheme = 4`r`n"
+            $nrRaw = $nrRaw.TrimEnd() + "`r`n`r`n[NRControl]`r`nTheme = 6`r`n"
         }
         if ($nrRaw -notmatch '(?m)^\[Layer1\]') {
             $nrRaw = $nrRaw.TrimEnd() + "`r`n`r`n" + $nrLayer1Tail.TrimStart() + "`r`n"
